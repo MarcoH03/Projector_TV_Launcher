@@ -2,6 +2,10 @@ package com.marcoh03.projectorlauncher.files
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
@@ -42,6 +47,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.marcoh03.projectorlauncher.LauncherState
 import com.marcoh03.projectorlauncher.Screen
 import com.marcoh03.projectorlauncher.data.Apps
+import com.marcoh03.projectorlauncher.device.Projector
 import com.marcoh03.projectorlauncher.data.FileKind
 import com.marcoh03.projectorlauncher.data.FileTypes
 import com.marcoh03.projectorlauncher.data.Storage
@@ -73,7 +79,7 @@ fun FilesScreen(state: LauncherState, path: String?) {
 
     if (!access) {
         LaunchedEffect(Unit) { delay(50); runCatching { first.requestFocus() } }
-        ScreenScaffold("USB y archivos") {
+        ScreenScaffold("USB y archivos", null, Icons.Default.Usb, Palette.usb) {
             Notice(
                 "Falta un permiso",
                 "Para ver los archivos de la memoria USB el launcher necesita el permiso \"Acceso a todos los archivos\".",
@@ -94,8 +100,9 @@ fun FilesScreen(state: LauncherState, path: String?) {
     }
 
     if (path == null) {
+        val fileManager = remember { Projector.FILE_MANAGERS.firstOrNull { Projector.has(context, it) } }
         LaunchedEffect(state.volumes.size) { state.refreshVolumes(); delay(50); runCatching { first.requestFocus() } }
-        ScreenScaffold("USB y archivos", "Elige una memoria") {
+        ScreenScaffold("USB y archivos", "Vídeos, música, fotos y APKs de tu memoria USB", Icons.Default.Usb, Palette.usb) {
             if (state.volumes.none { it.removable }) {
                 Notice("No hay ninguna memoria USB", "Conecta una memoria o disco USB al proyector y aparecerá aquí.")
                 Spacer(Modifier.height(16.dp))
@@ -108,8 +115,18 @@ fun FilesScreen(state: LauncherState, path: String?) {
                         if (i == 0) Modifier.focusRequester(first) else Modifier,
                         subtitle = v.path,
                         icon = if (v.removable) Icons.Default.Usb else Icons.Default.PhoneAndroid,
-                        iconTint = if (v.removable) Palette.usb else Palette.textDim,
+                        status = if (v.removable) Palette.usb else null,
                     )
+                }
+                fileManager?.let { pkg ->
+                    item {
+                        Spacer(Modifier.height(18.dp))
+                        ListRow(
+                            "Gestor de archivos del proyector", { Projector.open(context, pkg, "Gestor de archivos") },
+                            if (state.volumes.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                            subtitle = "Copiar, mover y borrar archivos", icon = Icons.Default.FolderOpen,
+                        )
+                    }
                 }
             }
         }
@@ -124,7 +141,7 @@ fun FilesScreen(state: LauncherState, path: String?) {
     val volume = state.volumes.firstOrNull { path.startsWith(it.path) }
     val title = if (volume != null && volume.path == path) volume.name else dir.name
 
-    ScreenScaffold(title, volume?.let { path.removePrefix(it.path).ifEmpty { "/" }.let { p -> "${it.name}$p" } } ?: path) {
+    ScreenScaffold(title, volume?.let { path.removePrefix(it.path).ifEmpty { "/" }.let { p -> "${it.name}$p" } } ?: path, Icons.Default.Folder, Palette.usb) {
         val list = files
         when {
             list == null -> {}
@@ -140,7 +157,6 @@ fun FilesScreen(state: LauncherState, path: String?) {
                             else -> FileTypes.size(f.length())
                         },
                         icon = icon(kind),
-                        iconTint = color(kind),
                         leading = if (kind == FileKind.IMAGE) ({ Thumb(f) }) else null,
                         onClick = { open(context, state, list, f) },
                         modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
@@ -175,6 +191,7 @@ private fun open(context: android.content.Context, state: LauncherState, list: L
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
             val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, FileTypes.mime(f))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (FileTypes.kind(f) == FileKind.APK && !canInstall(context)) return
             Apps.start(context, intent, if (FileTypes.kind(f) == FileKind.APK)
                 "Para instalar APKs, permite \"fuentes desconocidas\" para el launcher en Ajustes" else "Ninguna app puede abrir este archivo")
         }
@@ -191,11 +208,21 @@ private fun icon(kind: FileKind) = when (kind) {
     FileKind.OTHER -> Icons.AutoMirrored.Filled.InsertDriveFile
 }
 
-private fun color(kind: FileKind) = when (kind) {
-    FileKind.FOLDER -> Palette.usb
-    FileKind.VIDEO -> Palette.cinema
-    FileKind.AUDIO -> Palette.mirror
-    FileKind.IMAGE -> Palette.store
-    FileKind.APK -> Palette.ok
-    else -> Palette.textDim
+/**
+ * Installing an APK from the USB needs "install unknown apps" for the launcher. If it is not
+ * allowed yet, opens that switch (or, where the firmware hides it, says which adb command does it).
+ */
+private fun canInstall(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()) return true
+    val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val opened = runCatching { context.startActivity(settings) }.isSuccess
+    Toast.makeText(
+        context,
+        if (opened) "Activa \"Permitir de esta fuente\" y vuelve a abrir el APK" else "Permítelo una vez con adb:\n$ADB_INSTALL_GRANT",
+        Toast.LENGTH_LONG,
+    ).show()
+    return false
 }
+
+const val ADB_INSTALL_GRANT = "adb shell appops set com.marcoh03.projectorlauncher REQUEST_INSTALL_PACKAGES allow"

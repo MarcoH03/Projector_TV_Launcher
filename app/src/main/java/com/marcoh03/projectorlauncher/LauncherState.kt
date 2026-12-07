@@ -49,11 +49,14 @@ class LauncherState(private val context: Context) {
     /** A USB drive was just plugged in: the home screen offers to open it. */
     var newDrive by mutableStateOf<Volume?>(null)
 
+    /** Goes up each time the remote's Home button is pressed on the home screen (scroll to the top). */
+    var homeTick by mutableStateOf(0)
+
     val stack = mutableStateListOf<Screen>(Screen.Home)
     val screen get() = stack.last()
     fun push(s: Screen) { stack.add(s) }
     fun pop(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
-    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex); homeTick++ }
 
     /** Apps shown on the home screen: favourites in order, or every app until some are chosen. */
     fun homeApps(): List<AppInfo> {

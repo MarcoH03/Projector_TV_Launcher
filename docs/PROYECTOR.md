@@ -1,92 +1,146 @@
-# Instalar y configurar el launcher en el proyector
+# Instalar y configurar el launcher en el proyector P1 (H716M)
+
+Esta guía está escrita para **tu** proyector, según el *Developer Brief*:
+
+| | |
+|---|---|
+| Proyector | "P1" tipo HY300, Allwinner **H716M** (`sun50iw12p1`), GPU Mali-G31 |
+| Sistema | **Android 11** (API 30) *Go* (poca RAM: 2 GB, 128 MB por app), solo **32 bits** (`armeabi-v7a`) |
+| Firmware | `P1_1.0.13_20241113` (`ro.system.version`). `Build.MODEL` dice "ADT-3" (falso) |
+| Pantalla | 1280×720 a 160 dpi → la interfaz se diseña sobre **1280×720 dp** (1 dp = 1 px) |
+| Red | adb por Wi-Fi en el puerto **5555, sin autorización**; IP actual `192.168.1.104` (DHCP, puede cambiar) |
+| Launchers actuales | Projectivy (`com.spocky.projengmenu`, instalado a mano) y Zeasn (`com.zeasn.launcher`, de fábrica) |
+
+El launcher funciona igual en otros Android TV: cada atajo del P1 comprueba antes que su app existe.
 
 ## 1. Conseguir el APK
 
 - **Desde GitHub** (recomendado): pestaña *Actions* → último *Build APK* → artefacto
-  `projector-launcher-apk` → descomprimir → `app-release.apk`.
-- **Compilándolo**: `./gradlew assembleRelease` (JDK 17 y Android SDK) →
-  `app/build/outputs/apk/release/app-release.apk`.
+  `projector-launcher-apk` → descomprimir → `app-release.apk` (~2 MB, sin librerías nativas, vale para 32 bits).
+- **Compilándolo tú**: hace falta JDK 17 y Android SDK 35 (`./gradlew assembleRelease`). En el MacBook Pro
+  2014 con Big Sur es posible pero lento; es más cómodo bajar el APK que compila GitHub.
 
 Todas las versiones van firmadas con la misma clave (`keystore/launcher.keystore`), así que una versión
 nueva se instala encima de la anterior sin perder favoritos ni ajustes.
 
-## 2. Instalarlo
+## 2. Instalarlo con adb (desde el Mac)
 
-**Con una memoria USB** (sin ordenador): copia el APK a la memoria, conéctala al proyector y ábrelo con el
-explorador de archivos del proyector. Android pedirá permitir "instalar apps desconocidas" para ese
-explorador.
-
-**Con adb** (más cómodo para actualizar): activa *Opciones de desarrollador* (Ajustes → Acerca de → pulsa
-7 veces *Compilación*) y *Depuración por red/USB*. Luego, desde el portátil:
+Usa el adb antiguo que ya tienes (r33.0.3, el último que funciona en Big Sur):
 
 ```sh
-adb connect IP_DEL_PROYECTOR:5555      # si es por Wi-Fi
-adb install -r app-release.apk
+cd ~/Downloads/adb-old/platform-tools
+./adb connect 192.168.1.104:5555          # la IP del proyector (míralo en Ajustes → Red si cambió)
+./adb devices                              # debe salir "192.168.1.104:5555  device"
+./adb install -r ~/Downloads/app-release.apk
 ```
+
+`-r` reinstala encima de la versión anterior. También se puede instalar sin ordenador: copia el APK a una
+memoria USB y ábrelo desde el gestor de archivos del proyector.
+
+> Si algún día no aparecen las *Opciones de desarrollador*:
+> `./adb shell settings put global development_settings_enabled 1`.
 
 ## 3. Hacerlo el launcher predeterminado
 
-Al pulsar **Inicio** en el mando, Android suele preguntar qué launcher usar: elige *Projector Launcher* →
-*Siempre*. Si no pregunta:
+Primero ábrelo una vez y comprueba que todo va bien. Luego:
 
 ```sh
-# Android 10 o más nuevo
-adb shell cmd package set-home-activity com.marcoh03.projectorlauncher/.MainActivity
+./adb shell cmd package set-home-activity com.marcoh03.projectorlauncher/.MainActivity
+# Para que el botón Inicio no vuelva a Zeasn ni a Projectivy:
+./adb shell pm disable-user --user 0 com.zeasn.launcher
+./adb shell pm disable-user --user 0 com.spocky.projengmenu      # o desinstálalo: ./adb uninstall com.spocky.projengmenu
 ```
 
-Si el proyector usa **Google TV** o un launcher del fabricante que se impone siempre, se puede desactivar
-(se reactiva con `enable` en vez de `disable-user`; no borra nada):
+**Para deshacerlo** (no se borra nada, solo se desactiva):
 
 ```sh
-adb shell pm list packages | grep -i -E "launcher|home|tvlauncher"   # buscar el launcher de fábrica
-adb shell pm disable-user --user 0 NOMBRE.DEL.PAQUETE
+./adb shell pm enable com.zeasn.launcher
+./adb shell pm enable com.spocky.projengmenu
+# Si alguna app del sistema se hubiera quitado para el usuario 0:
+./adb shell cmd package install-existing com.zeasn.launcher
 ```
 
-> No desactives el launcher de fábrica hasta haber comprobado que este funciona bien y que tienes adb a mano.
+Como adb por Wi-Fi no pide autorización en este proyector, siempre podrás recuperarlo desde el Mac aunque
+el launcher fallara. **No desactives** las apps del fabricante marcadas como necesarias
+(`com.yhk.setting`, `com.softwinner.tcorrection`, `com.softwinner.awsource`…): el launcher las usa.
 
-## 4. Permisos
+## 4. Qué usa el launcher del P1
+
+El launcher no escribe ninguna propiedad del sistema (`persist.*`) ni necesita adb para funcionar: abre las
+apps del fabricante, que son las que cambian el hardware. Muchas no tienen icono de "launcher"; en ese caso
+abre su primera pantalla exportada, y si no puede, muestra un aviso.
+
+| Función en el launcher | App del P1 |
+|---|---|
+| Proyector → Imagen y proyección (y botón ⚙ del mando) | `com.yhk.setting` |
+| Proyector → Trapecio | `com.softwinner.tcorrection` (guarda sus valores en `persist.display.keystone_*`) |
+| Proyector → Enfoque (y botón de enfoque del mando) | `com.yhk.autofocus` (puede ser solo un servicio) |
+| HDMI → Fuente HDMI / AV (y botón SOURCE) | `com.softwinner.awsource`, visor `com.softwinner.awlivetv` |
+| Duplicar → TvCast / Miracast | `com.zeasn.tv.cast`, `com.softwinner.miracastReceiver` |
+| USB → Gestor de archivos del proyector | `com.softwinner.TvdFileManager` / `com.aumi.TvdFileManager` |
+| Ajustes → Ajustes de Android TV | `com.android.tv.settings` |
+
+Ocultas siempre de la lista de apps: menú de fábrica, herramientas de test (`dragonbox`, `dragonatt`,
+`agingdragonbox`, `factestinstaller`, `awlogsettings`…), Zeasn y Projectivy.
+
+Teclas del mando que el launcher entiende: **Inicio** (vuelve arriba, a la primera fila), **Atrás** (en
+Inicio no hace nada), **Menú** sobre una app (opciones), y **Ajustes**, **Fuente/Input**, **HDMI 1/2** y
+**Enfoque** si el mando las envía como teclas de Android (ver §9).
+
+## 5. Permisos
 
 - **Archivos de la memoria USB**: la primera vez que abras *USB*, el launcher pide "Acceso a todos los
-  archivos". Si el proyector no tiene esa pantalla de permisos (algunos Android TV no la traen):
+  archivos". Si esa pantalla no existe en el firmware:
   ```sh
-  adb shell appops set com.marcoh03.projectorlauncher MANAGE_EXTERNAL_STORAGE allow
+  ./adb shell appops set com.marcoh03.projectorlauncher MANAGE_EXTERNAL_STORAGE allow
   ```
-- **Instalar APKs desde la memoria USB con el launcher**: Ajustes → Apps → Acceso especial → Instalar apps
-  desconocidas → Projector Launcher.
+- **Instalar APKs desde la memoria USB con el launcher**: al abrir un `.apk`, el launcher lleva a "Permitir
+  de esta fuente". Si el firmware no tiene esa pantalla:
+  ```sh
+  ./adb shell appops set com.marcoh03.projectorlauncher REQUEST_INSTALL_PACKAGES allow
+  ```
 
-## 5. Play Store
+## 6. Play Store desde Cuba
 
-El acceso **Play Store** abre la tienda de Google si está instalada. Muchos proyectores económicos traen
-Android "AOSP" sin servicios de Google: en ese caso el launcher abre otra tienda si la encuentra
-(Aptoide TV, Aurora Store, Uptodown TV). Instalar la Play Store en un dispositivo que no la trae depende
-del modelo (y a veces no es posible sin certificación de Google); la información del proyector que tengo
-pendiente (punto 7) me dirá qué opción tiene el tuyo.
+La Play Store está instalada y el launcher la pone la primera en *Apps*, pero Google bloquea las descargas
+desde Cuba, así que puede abrir y no descargar nada. Lo práctico:
 
-## 6. Duplicar la pantalla del iPhone
+- Bajar el APK en el Mac (web del desarrollador, APKMirror…; con VPN si hace falta) y
+  `./adb install -r archivo.apk`, o copiarlo a una memoria y abrirlo desde *USB* en el launcher.
+- **Importante en este proyector**: elige siempre la variante **armeabi-v7a** (32 bits) y, si existe,
+  la versión **para Android TV**. Las variantes solo `arm64-v8a` no se instalan.
 
-Un iPhone duplica con **AirPlay**, que Android no recibe por sí mismo. Hace falta una app receptora:
+## 7. Duplicar la pantalla del iPhone
 
-- **AirScreen** (gratis en la Play Store para Android TV): recibe AirPlay (iPhone/iPad/Mac), Google Cast y
-  Miracast. El launcher la detecta, y si no está, la pantalla *Duplicar* tiene un botón para instalarla.
-- Muchos proyectores traen su propio receptor (EShare, LeLink/HappyCast, "Screen Mirroring"); el launcher
-  los detecta por nombre, o puedes elegirlo a mano.
+Un iPhone duplica con **AirPlay**, que Android no recibe por sí mismo:
+
+- **AirScreen** (`com.ionitech.airscreen`): recibe AirPlay (iPhone/iPad/Mac), Google Cast y Miracast.
+  Como la Play Store puede no descargar, instálalo por adb (variante armeabi-v7a, para Android TV).
+  Cuando está instalado, la pantalla *Duplicar* lo pone el primero.
+- **TvCast** (`com.zeasn.tv.cast`), el receptor que trae el P1: el launcher lo muestra. Hay que comprobar
+  si el iPhone lo ve en *Duplicar pantalla*; si no, AirScreen.
+- **Miracast** (`com.softwinner.miracastReceiver`): para Android y Windows (Win + K), no para iPhone.
+- **DLNA** (`com.allwinnertech.platinum.media`): fotos y vídeos enviados desde apps del móvil.
 
 En el iPhone: misma Wi-Fi → Centro de control → *Duplicar pantalla* → el nombre del proyector.
-Limitaciones: hay ~0,3–1 s de retraso (bien para fotos y vídeos, no para juegos), y Netflix, Disney+, etc.
-bloquean la duplicación por DRM: para esas, mejor su app en el proyector.
+Hay ~0,3–1 s de retraso, y Netflix, Disney+, etc. bloquean la duplicación por DRM.
 
-## 7. Lo que necesito del PDF del proyector
+## 8. Hora
 
-El launcher está hecho para funcionar en cualquier Android TV/AOSP desde Android 7, pero algunas partes
-dependen del modelo. Con estos datos lo ajusto:
+El proyector está en `America/New_York`. Cuba tiene casi siempre la misma hora, pero si quieres la zona
+correcta: Ajustes → Sistema → Fecha y hora → Zona horaria → La Habana (el atajo *Fecha y hora* está en el
+estante de Ajustes del launcher).
 
-| Dato | Para qué |
-|---|---|
-| Marca, modelo, chip (Allwinner H713, Amlogic…) y versión de Android | Probar las APIs adecuadas; elegir decodificadores |
-| ¿Es Android TV / Google TV certificado o AOSP? ¿Trae Play Store? | Play Store y launcher predeterminado (§3, §5) |
-| Cómo cambia hoy a HDMI: ¿app "Fuente/Source/Input"? ¿botón en el mando? | Si el sistema no publica las entradas HDMI, abrir la app correcta directamente (nombre de paquete) |
-| Lista de apps del sistema (`adb shell pm list packages -f`) | Detectar la app de fuentes, la de ajustes (trapecio/enfoque) y el receptor de duplicado |
-| Salida de `adb shell dumpsys tv_input` | Ver si las entradas HDMI se pueden mostrar dentro del launcher |
-| Resolución nativa y si el mando es infrarrojo o Bluetooth (¿tiene micrófono?) | Tamaños de la interfaz y atajos de teclas |
+## 9. Cosas a comprobar en el proyector
 
-Muchos de estos datos los muestra el propio launcher en **Ajustes → Información del proyector**.
+No las pude verificar sin el aparato; dime qué sale y lo ajusto:
+
+| Comprobar | Comando | Para qué |
+|---|---|---|
+| Qué pantallas exporta cada app del fabricante | `./adb shell dumpsys package com.yhk.setting \| grep -A3 Activity` (y lo mismo con `com.softwinner.tcorrection`, `com.softwinner.awsource`, `com.yhk.autofocus`, `com.zeasn.tv.cast`) | Abrir la pantalla exacta (trapecio, imagen, fuente) |
+| Si el sistema publica las entradas HDMI | `./adb shell dumpsys tv_input` | Ver HDMI dentro del launcher en vez de en `awsource` |
+| Qué envían los botones extra del mando (Ajustes, Fuente, Enfoque, Ratón) | `./adb shell getevent -l` y pulsar cada botón | Asignarlos a funciones del launcher |
+| Si `com.yhk.autofocus` tiene pantalla | `./adb shell cmd package query-activities -a android.intent.action.MAIN com.yhk.autofocus` | Atajo de enfoque |
+| Que el botón Inicio abre este launcher | pulsar Inicio tras el §3 | — |
+
+Muchos datos los muestra el propio launcher en **Ajustes → Información del proyector**.

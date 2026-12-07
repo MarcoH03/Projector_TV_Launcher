@@ -117,12 +117,25 @@ Todo lo que hoy aparece solo con `:hover` (overlays de play, flechas de las fila
 
 ### 1.3 Tamaño de pantalla
 
-El WebView del proyector mide **960×540 px CSS** (1080p a 2×, o 720p a 1,33×). La web ya entra en el diseño
-"de escritorio" (> 740 px). Revisar que:
+En el **P1** (1280×720 a 160 dpi) el WebView mide **1280×720 px CSS a 1×** (`devicePixelRatio` = 1).
+En otros proyectores puede ser 960×540 (1080p a 2×). La web ya entra en el diseño "de escritorio"
+(> 740 px). Revisar que:
 
-- el texto mínimo sea ~16 px (se lee desde el sofá);
-- el billboard no ocupe toda la altura (en 540 px de alto la primera fila debería verse sin bajar);
-- la barra superior tenga *Buscar* y *Ajustes* enfocables (hoy son `.wide-only`, se ven en 960 px).
+- el texto mínimo sea ~18 px (se lee desde el sofá, y a 1× no hay nitidez extra);
+- se deje un margen seguro de ~48 px a los lados y ~27 px arriba y abajo (el proyector puede recortar bordes);
+- el billboard no ocupe toda la altura (en 720 px de alto la primera fila debería verse sin bajar);
+- la barra superior tenga *Buscar* y *Ajustes* enfocables (hoy son `.wide-only`, se ven a partir de 960 px).
+
+### 1.3.1 Poca memoria (Android Go, 32 bits)
+
+El P1 tiene 2 GB de RAM y es *Android Go*: el WebView vive en un proceso con muy poco margen. Para que la
+página no se recargue sola ni vaya a tirones:
+
+- pedir los pósters y fondos a un tamaño cercano al que se muestran (p. ej. `?w=342` para pósters y
+  `?w=1280` para fondos, si el servidor puede redimensionar) en vez del original de TMDB;
+- `loading="lazy"` en las imágenes de las filas y no montar filas fuera de pantalla con cientos de elementos;
+- evitar `backdrop-filter: blur()` grandes y vídeos de fondo (la GPU Mali-G31 es modesta);
+- en el modo TV, desactivar animaciones largas (`prefers-reduced-motion` o la clase `.tv`).
 
 ### 1.4 Botón Atrás
 
@@ -332,7 +345,7 @@ window.HomeCinemaTV = {
   play: j => console.log('play', JSON.parse(j)),
   exit: () => console.log('exit'),
 };
-// Chrome con la ventana a 960×540 para ver lo mismo que el proyector; Atrás = dispatchEvent(new Event('homecinematv:back', { cancelable: true }))
+// Chrome con la ventana a 1280×720 para ver lo mismo que el P1; Atrás = dispatchEvent(new Event('homecinematv:back', { cancelable: true }))
 ```
 
 ---

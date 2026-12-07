@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import com.marcoh03.projectorlauncher.device.Projector
 
 data class AppInfo(
     val packageName: String,
@@ -31,7 +32,7 @@ object Apps {
             val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
             for (ri in pm.queryIntentActivities(intent, 0)) {
                 val ai = ri.activityInfo ?: continue
-                if (ai.packageName == context.packageName || out.containsKey(ai.packageName)) continue
+                if (ai.packageName == context.packageName || out.containsKey(ai.packageName) || ai.packageName in Projector.HIDDEN) continue
                 out[ai.packageName] = AppInfo(
                     packageName = ai.packageName,
                     label = ri.loadLabel(pm).toString().trim(),
@@ -42,7 +43,7 @@ object Apps {
         }
         add(Intent.CATEGORY_LEANBACK_LAUNCHER, true)
         add(Intent.CATEGORY_LAUNCHER, false)
-        return out.values.sortedBy { it.label.lowercase() }
+        return out.values.sortedWith(compareBy({ it.packageName != PLAY_STORE }, { it.label.lowercase() }))
     }
 
     fun isInstalled(context: Context, pkg: String): Boolean = try {

@@ -7,6 +7,7 @@ import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -17,23 +18,33 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Small in-memory cache for app banners, posters and thumbnails. */
+/**
+ * Small in-memory caches for app banners, posters and thumbnails. The projector runs Android Go
+ * with a 128 MB limit per app, so pictures are kept small and in 16-bit colour where possible.
+ */
 object Images {
-    private val cache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    private val cache = object : LruCache<String, ImageBitmap>(14 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 2
     }
 
-    data class AppImage(val bitmap: ImageBitmap, val banner: Boolean)
-    private val appCache = LruCache<String, AppImage>(300)
+    /** [color]: the icon's average colour, used for the tile's background. */
+    data class AppImage(val bitmap: ImageBitmap, val banner: Boolean, val color: Color)
+    private val appCache = object : LruCache<String, AppImage>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: AppImage) = value.bitmap.width * value.bitmap.height * if (value.banner) 2 else 4
+    }
 
     fun appImage(context: Context, app: AppInfo): AppImage? {
         appCache.get(app.packageName)?.let { return it }
         val (drawable, banner) = Apps.image(context, app)
         drawable ?: return null
-        val w = if (banner) 320 else 160
-        val h = if (banner) 180 else 160
-        val bmp = try { drawable.toBitmap(w, h) } catch (_: Exception) { return null }
-        return AppImage(bmp.asImageBitmap(), banner).also { appCache.put(app.packageName, it) }
+        val bmp = try {
+            if (banner) drawable.toBitmap(240, 135, Bitmap.Config.RGB_565) else drawable.toBitmap(96, 96)
+        } catch (_: Exception) { return null }
+        val color = runCatching {
+            val px = Bitmap.createScaledBitmap(bmp, 1, 1, true).getPixel(0, 0)
+            Color(px).copy(alpha = 1f)
+        }.getOrDefault(Color(0xFF3A3F48))
+        return AppImage(bmp.asImageBitmap(), banner, color).also { appCache.put(app.packageName, it) }
     }
 
     fun forgetApps() = appCache.evictAll()
@@ -65,7 +76,7 @@ object Images {
     private fun decode(bytes: ByteArray, maxWidth: Int): ImageBitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, maxWidth) }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, maxWidth); inPreferredConfig = Bitmap.Config.RGB_565 }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
     }
 

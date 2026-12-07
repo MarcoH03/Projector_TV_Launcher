@@ -17,6 +17,32 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Installing APKs from a USB drive -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- The projector's own apps (P1 / Allwinner H716M), opened by package name even without a launcher entry -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <package android:name="com.yhk.setting" />
+        <package android:name="com.yhk.autofocus" />
+        <package android:name="com.softwinner.tcorrection" />
+        <package android:name="com.softwinner.awsource" />
+        <package android:name="com.softwinner.awlivetv" />
+        <package android:name="com.zeasn.tv.cast" />
+        <package android:name="com.softwinner.miracastReceiver" />
+        <package android:name="com.allwinnertech.platinum.media" />
+        <package android:name="com.softwinner.TvdFileManager" />
+        <package android:name="com.aumi.TvdFileManager" />
+        <package android:name="com.android.tv.settings" />
+        <package android:name="com.android.vending" />
+    </queries>
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -42,6 +68,7 @@
             android:launchMode="singleTask"
             android:resumeWhilePausing="true"
             android:screenOrientation="landscape"
+            android:excludeFromRecents="true"
             android:stateNotNeeded="true"
             android:windowSoftInputMode="adjustPan">
             <!-- Home screen: the remote's Home button comes here once it's chosen as the default -->

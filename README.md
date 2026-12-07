@@ -1,6 +1,7 @@
 # Projector TV Launcher
 
-Un launcher sencillo y fácil de usar con el mando para mi proyector Android.
+Un launcher sencillo y elegante, al estilo de **tvOS**, para mi proyector Android **P1 (Allwinner H716M,
+Android 11 Go, 1280×720)**. Funciona también en otros Android TV.
 
 ![Pantalla de inicio](docs/screenshots/home.png)
 
@@ -10,46 +11,60 @@ Un launcher sencillo y fácil de usar con el mando para mi proyector Android.
   y muestra en el inicio la fila **Seguir viendo**, que se reproduce con el reproductor del proyector.
   Encuentra el servidor solo en la Wi-Fi. Detalles y lo que falta del lado de Home Cinema:
   **[docs/HOME_CINEMA_INTEGRATION.md](docs/HOME_CINEMA_INTEGRATION.md)**.
+- **Estante superior (Top Shelf)**: como en Apple TV, al seleccionar un icono la parte de arriba muestra su
+  contenido: *Seguir viendo* de Home Cinema, accesos a Imagen / Trapecio / Enfoque del proyector, Wi-Fi,
+  Bluetooth…, o el fondo de la app seleccionada.
+- **Proyector**: abre las apps del fabricante del P1 (imagen `com.yhk.setting`, trapecio
+  `com.softwinner.tcorrection`, enfoque `com.yhk.autofocus`), también con los botones del mando.
 - **HDMI**: lista las entradas del proyector (con su estado: con señal / sin cable) y las muestra a pantalla
   completa; **Atrás** vuelve al launcher. Con HDMI-CEC el mando también controla el aparato conectado.
-  Si el proyector no publica sus entradas, abre su app de fuentes (detectada o elegida a mano).
+  Si el proyector no publica sus entradas, abre su app de fuentes (`com.softwinner.awsource` en el P1).
   Opcional: cambiar a HDMI al enchufar un aparato.
 - **USB**: explorador de memorias USB con reproductor propio (MKV, MP4, AVI…; subtítulos `.srt/.ass/.vtt`
   al lado del vídeo, elección de audio y subtítulos, continúa donde lo dejaste, pasa al siguiente vídeo de la
-  carpeta), visor de fotos y "abrir con otra app" (VLC, Kodi). Se abre solo al conectar una memoria.
-- **Play Store**: abre la tienda (o Aptoide TV / Aurora / Uptodown si no hay Play Store).
-- **Duplicar pantalla**: encuentra el receptor AirPlay/Miracast instalado (AirScreen, EShare…) y explica cómo
-  conectar el iPhone; si no hay ninguno, ofrece instalar AirScreen.
-- **Apps**: todas las apps instaladas; mantener OK para añadir a Inicio, ordenar, ver información o desinstalar.
+  carpeta), visor de fotos, instalar APKs y "abrir con otra app" (VLC, Kodi). Se abre solo al conectar una memoria.
+- **Play Store**: la primera de las apps (si no descarga desde Cuba, ver [PROYECTOR.md §6](docs/PROYECTOR.md)).
+- **Duplicar pantalla**: AirScreen (AirPlay para el iPhone), TvCast y Miracast del P1, con instrucciones
+  para conectar el iPhone, Android o Windows.
+- **Apps**: todas las apps instaladas (sin las de fábrica y test); mantener OK o pulsar Menú para añadir a
+  Inicio, ordenar, ver información o desinstalar.
 - **Ajustes**: Wi-Fi, Bluetooth, pantalla, sonido…, la app de trapecio/enfoque del fabricante, y
   **Información del proyector** (modelo, chip, Android, formatos de vídeo y audio que decodifica).
 
-Todo en español, con letras grandes, colores por sección y un marco blanco bien visible en lo seleccionado.
+Todo en español, con letra Inter (parecida a la San Francisco de Apple), iconos que se elevan al
+seleccionarlos y listas que se vuelven blancas, como en tvOS. Diseñado para 1280×720 dp con márgenes
+seguros de 48/27 dp.
 
 | | |
 |---|---|
-| ![HDMI](docs/screenshots/inputs.png) | ![Duplicar](docs/screenshots/mirroring.png) |
-| ![Ajustes](docs/screenshots/settings.png) | ![Home Cinema](docs/screenshots/cinema-setup.png) |
+| ![Apps](docs/screenshots/all-apps.png) | ![HDMI](docs/screenshots/inputs.png) |
+| ![Duplicar](docs/screenshots/mirroring.png) | ![Ajustes](docs/screenshots/settings.png) |
+| ![Home Cinema](docs/screenshots/cinema-setup.png) | |
 
 ## Instalar
 
-Ver **[docs/PROYECTOR.md](docs/PROYECTOR.md)**: descargar el APK de *Actions*, instalarlo (USB o adb),
-hacerlo el launcher predeterminado, permisos, Play Store y duplicar el iPhone.
+Ver **[docs/PROYECTOR.md](docs/PROYECTOR.md)**: descargar el APK de *Actions*, instalarlo con adb desde el
+Mac, hacerlo el launcher predeterminado (y cómo volver atrás), permisos, Play Store desde Cuba y duplicar el
+iPhone.
 
 ## Desarrollo
 
-Kotlin + Jetpack Compose for TV, Media3 (ExoPlayer) para el vídeo. Android 7 (API 24) o más nuevo.
+Kotlin + Jetpack Compose for TV, Media3 (ExoPlayer) para el vídeo. Android 7 (API 24) o más nuevo; sin
+código nativo (vale para el `armeabi-v7a` de 32 bits del P1). Las imágenes se guardan en caché en RGB_565
+y con límite de tamaño, porque el P1 es *Android Go* (128 MB por app).
 
 ```sh
 ./gradlew assembleRelease        # APK en app/build/outputs/apk/release/
-./gradlew testDebugUnitTest      # pruebas + capturas de las pantallas en docs/screenshots/
+./gradlew testDebugUnitTest -Proborazzi.test.record=true   # pruebas + capturas (1280×720) en docs/screenshots/
 HC_TEST_SERVER=http://localhost:8484 ./gradlew testDebugUnitTest --tests '*CinemaServerTest*'
                                  # prueba contra un servidor Home Cinema de verdad
 ```
 
 ```
 MainActivity.kt / LauncherState.kt   pantalla de inicio (HOME), navegación entre pantallas, estado
-home/            inicio, todas las apps, opciones de una app
+ui/              tema (Inter, colores) y componentes estilo tvOS
+device/          apps y propiedades del proyector P1
+home/            inicio con Top Shelf, todas las apps, opciones de una app
 inputs/          entradas HDMI (TvInputManager) y pantalla HDMI a pantalla completa (TvView)
 files/           memorias USB, carpetas, visor de fotos
 player/          reproductor (USB y Home Cinema), formatos que decodifica el proyector, subtítulos
@@ -57,3 +72,5 @@ cinema/          API de Home Cinema, búsqueda del servidor en la red, web con p
 mirroring/       receptores AirPlay / Miracast
 settings/        ajustes e información del proyector
 ```
+
+La letra Inter (subconjunto latino) se distribuye con la licencia SIL OFL: `third_party/Inter-OFL.txt`.

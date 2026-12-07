@@ -10,15 +10,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DisplaySettings
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsInputHdmi
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
@@ -38,9 +43,11 @@ import com.marcoh03.projectorlauncher.LauncherState
 import com.marcoh03.projectorlauncher.Screen
 import com.marcoh03.projectorlauncher.data.AppInfo
 import com.marcoh03.projectorlauncher.data.Apps
+import com.marcoh03.projectorlauncher.device.Projector
 import com.marcoh03.projectorlauncher.home.AppPickerDialog
 import com.marcoh03.projectorlauncher.ui.ListPadding
 import com.marcoh03.projectorlauncher.ui.ListRow
+import com.marcoh03.projectorlauncher.ui.Palette
 import com.marcoh03.projectorlauncher.ui.ScreenScaffold
 import com.marcoh03.projectorlauncher.ui.SectionTitle
 import kotlinx.coroutines.delay
@@ -55,23 +62,38 @@ fun SettingsScreen(state: LauncherState) {
     var picking by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(50); runCatching { first.requestFocus() } }
+    // The P1's own tools first (they may have no launcher entry), then anything that looks like one.
+    val vendor = remember {
+        listOf(
+            Triple(Projector.PICTURE, "Imagen y proyección", "Modo de imagen, dirección de proyección"),
+            Triple(Projector.KEYSTONE, "Corrección de trapecio", "Enderezar la imagen"),
+            Triple(Projector.AUTOFOCUS, "Enfoque", "Enfoque automático"),
+        ).filter { Projector.has(context, it.first) }
+    }
     val projectorApps = state.apps.filter { a ->
-        a.packageName == p.projectorSettingsApp || projectorKeywords.any { a.packageName.lowercase().contains(it) || a.label.lowercase().contains(it) }
+        vendor.none { it.first == a.packageName } &&
+            (a.packageName == p.projectorSettingsApp || projectorKeywords.any { a.packageName.lowercase().contains(it) || a.label.lowercase().contains(it) })
     }
 
-    ScreenScaffold("Ajustes", "Projector Launcher ${BuildConfig.VERSION_NAME}") {
+    ScreenScaffold("Ajustes", "Projector Launcher ${BuildConfig.VERSION_NAME}", Icons.Default.Settings, Palette.settings) {
         LazyColumn(contentPadding = ListPadding) {
             item { SectionTitle("Proyector") }
+            items(vendor.size) { i ->
+                val (pkg, name, about) = vendor[i]
+                ListRow(name, { Projector.open(context, pkg, name) }, if (i == 0) Modifier.focusRequester(first) else Modifier,
+                    subtitle = about, icon = vendorIcon(pkg))
+            }
             items(projectorApps.size) { i ->
                 val app = projectorApps[i]
-                ListRow(app.label, { Apps.launch(context, app.packageName) }, if (i == 0) Modifier.focusRequester(first) else Modifier,
+                ListRow(app.label, { Apps.launch(context, app.packageName) }, if (i == 0 && vendor.isEmpty()) Modifier.focusRequester(first) else Modifier,
                     subtitle = "Trapecio, enfoque e imagen", icon = Icons.Default.Tune)
             }
             item {
                 ListRow("Elegir la app de ajustes del proyector…", { picking = true },
-                    if (projectorApps.isEmpty()) Modifier.focusRequester(first) else Modifier,
-                    subtitle = p.projectorSettingsApp ?: "Para el trapecio y el enfoque, si no aparece arriba", icon = Icons.Default.Tune)
+                    if (projectorApps.isEmpty() && vendor.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                    subtitle = p.projectorSettingsApp ?: "La que abre el botón de ajustes del mando y el atajo Proyector", icon = Icons.Default.Edit)
             }
+            if (Apps.canStart(context, Intent(Settings.ACTION_SETTINGS))) item { Spacer(Modifier.height(16.dp)); SectionTitle("Sistema") }
             item { SystemSetting(context, "Wi-Fi", Settings.ACTION_WIFI_SETTINGS, Icons.Default.Wifi) }
             item { SystemSetting(context, "Bluetooth (mandos, altavoces)", Settings.ACTION_BLUETOOTH_SETTINGS, Icons.Default.Bluetooth) }
             item { SystemSetting(context, "Pantalla", Settings.ACTION_DISPLAY_SETTINGS, Icons.Default.DisplaySettings) }
@@ -80,6 +102,10 @@ fun SettingsScreen(state: LauncherState) {
             item { SystemSetting(context, "Apps", Settings.ACTION_APPLICATION_SETTINGS, Icons.Default.Apps) }
             item { SystemSetting(context, "Almacenamiento", Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Icons.Default.Storage) }
             item { SystemSetting(context, "Todos los ajustes del sistema", Settings.ACTION_SETTINGS, Icons.Default.Settings) }
+            if (Projector.has(context, Projector.TV_SETTINGS)) item {
+                ListRow("Ajustes de Android TV", { Projector.open(context, Projector.TV_SETTINGS, "Ajustes de Android TV") },
+                    subtitle = "Los ajustes completos del sistema", icon = Icons.Default.Tv)
+            }
 
             item { Spacer(Modifier.height(16.dp)); SectionTitle("Launcher") }
             item {
@@ -118,6 +144,12 @@ fun SettingsScreen(state: LauncherState) {
             if (app != null) p.projectorSettingsApp = app.packageName
         }
     }
+}
+
+private fun vendorIcon(pkg: String) = when (pkg) {
+    Projector.KEYSTONE -> Icons.Default.Crop
+    Projector.AUTOFOCUS -> Icons.Default.CenterFocusStrong
+    else -> Icons.Default.Palette
 }
 
 private fun onOff(v: Boolean) = if (v) "Sí" else "No"

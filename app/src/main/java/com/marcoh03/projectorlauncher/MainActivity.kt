@@ -109,6 +109,35 @@ class MainActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) state.home()
     }
 
+    /**
+     * Extra buttons of the remote while the launcher is open (codes to confirm with `adb shell getevent -lt`,
+     * see docs/PROYECTOR.md): Settings → projector settings, Source → HDMI, HDMI 1/2 → that input, Focus → autofocus.
+     */
+    @android.annotation.SuppressLint("RestrictedApi") // lint false positive on ComponentActivity.dispatchKeyEvent
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_UP) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_SETTINGS -> {
+                    if (!com.marcoh03.projectorlauncher.device.Projector.has(this, com.marcoh03.projectorlauncher.device.Projector.PICTURE)) state.push(Screen.Settings)
+                    else com.marcoh03.projectorlauncher.device.Projector.open(this, com.marcoh03.projectorlauncher.device.Projector.PICTURE, "Ajustes del proyector")
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_TV_INPUT -> { state.home(); state.push(Screen.Inputs); return true }
+                android.view.KeyEvent.KEYCODE_TV_INPUT_HDMI_1, android.view.KeyEvent.KEYCODE_TV_INPUT_HDMI_2 -> {
+                    val n = if (event.keyCode == android.view.KeyEvent.KEYCODE_TV_INPUT_HDMI_1) "1" else "2"
+                    val hdmi = state.inputs.filter { it.parentId == null }
+                    (hdmi.firstOrNull { it.label.contains(n) } ?: hdmi.getOrNull(n.toInt() - 1))?.let { Inputs.open(this, it) }
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_FOCUS -> {
+                    com.marcoh03.projectorlauncher.device.Projector.open(this, com.marcoh03.projectorlauncher.device.Projector.AUTOFOCUS, "Enfoque")
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onDestroy() {
         unregisterReceiver(packages)
         unregisterReceiver(drives)

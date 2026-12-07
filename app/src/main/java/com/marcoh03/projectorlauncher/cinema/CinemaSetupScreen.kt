@@ -1,14 +1,12 @@
 package com.marcoh03.projectorlauncher.cinema
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -39,11 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.marcoh03.projectorlauncher.LauncherState
-import com.marcoh03.projectorlauncher.ui.CardShape
+import com.marcoh03.projectorlauncher.ui.Inter
 import com.marcoh03.projectorlauncher.ui.ListPadding
 import com.marcoh03.projectorlauncher.ui.ListRow
 import com.marcoh03.projectorlauncher.ui.Notice
 import com.marcoh03.projectorlauncher.ui.Palette
+import com.marcoh03.projectorlauncher.ui.RowShape
 import com.marcoh03.projectorlauncher.ui.ScreenScaffold
 import com.marcoh03.projectorlauncher.ui.SectionTitle
 import kotlinx.coroutines.delay
@@ -89,13 +89,13 @@ fun CinemaSetupScreen(state: LauncherState) {
     }
 
     val current = state.prefs.cinemaUrl
-    ScreenScaffold("Home Cinema", current?.let { "Servidor: $it" } ?: "Conecta el proyector al servidor de tu portátil") {
+    ScreenScaffold("Home Cinema", current?.let { "Servidor: $it" } ?: "Conecta el proyector al servidor de tu portátil", Icons.Default.Movie, Palette.cinema) {
         LazyColumn(contentPadding = ListPadding) {
             if (current != null) {
                 item {
                     ListRow("Abrir Home Cinema", { context.startActivity(CinemaActivity.intent(context, current)) }, Modifier.focusRequester(first),
                         subtitle = when (state.cinema.online) { true -> "Conectado · ${state.cinema.name}"; false -> "El servidor no responde ahora"; null -> "Comprobando…" },
-                        icon = Icons.Default.PlayArrow, iconTint = Palette.cinema)
+                        icon = Icons.Default.PlayArrow, status = when (state.cinema.online) { true -> Palette.ok; false -> Palette.warn; null -> null })
                 }
             }
             item {
@@ -106,28 +106,33 @@ fun CinemaSetupScreen(state: LauncherState) {
             found?.let { list ->
                 if (list.isEmpty()) item { Notice("No se encontró ningún servidor", "Abre \"Start Home Cinema\" en el portátil, comprueba que esté en la misma Wi-Fi y busca otra vez. También puedes escribir su dirección abajo.") }
                 items(list.size) { i ->
-                    ListRow(list[i].name, { use(list[i].url) }, subtitle = list[i].url, icon = Icons.Default.Dns, iconTint = Palette.ok)
+                    ListRow(list[i].name, { use(list[i].url) }, subtitle = list[i].url, icon = Icons.Default.Dns, status = Palette.ok)
                 }
             }
             item {
                 Spacer(Modifier.height(16.dp))
                 SectionTitle("O escribe la dirección")
-                Text("La ves en Home Cinema → Settings → Open on Your Other Devices (por ejemplo 192.168.1.20).", fontSize = 13.sp, color = Palette.textDim)
+                Text("La ves en Home Cinema → Settings → Open on Your Other Devices (por ejemplo 192.168.1.20).", fontSize = 16.sp, color = Palette.textDim, lineHeight = 22.sp)
                 Spacer(Modifier.height(8.dp))
                 Row {
                     BasicTextField(
                         value = typed,
                         onValueChange = { typed = it.trim() },
                         singleLine = true,
-                        textStyle = TextStyle(color = Palette.text, fontSize = 20.sp),
-                        cursorBrush = SolidColor(Palette.accent),
+                        textStyle = TextStyle(color = if (fieldFocused) Palette.focusText else Palette.text, fontSize = 20.sp, fontFamily = Inter),
+                        cursorBrush = SolidColor(if (fieldFocused) Palette.focusText else Palette.accent),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { if (typed.isNotBlank()) use(typed) }),
-                        modifier = Modifier.width(420.dp)
+                        decorationBox = { field ->
+                            Box {
+                                if (typed.isEmpty()) Text("192.168.1.20", fontSize = 20.sp, color = (if (fieldFocused) Palette.focusText else Palette.text).copy(alpha = 0.4f))
+                                field()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
                             .onFocusChanged { fieldFocused = it.isFocused }
-                            .background(Palette.surface, CardShape)
-                            .border(BorderStroke(if (fieldFocused) 3.dp else 1.dp, if (fieldFocused) Palette.focus else Palette.surfaceHigh), CardShape)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .background(if (fieldFocused) Palette.focusBg else Palette.surface, RowShape)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
                     )
                 }
                 Spacer(Modifier.height(8.dp))

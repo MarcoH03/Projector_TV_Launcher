@@ -70,6 +70,7 @@ object Inputs {
 
     // Package names of source pickers and live TV apps seen on Android projectors and TVs.
     private val knownSourceApps = listOf(
+        "com.softwinner.awsource", "com.softwinner.awlivetv",
         "com.android.tv", "com.google.android.tv", "com.droidlogic.tvsource", "com.droidlogic.tvinput",
         "com.softwinner.tvdsource", "com.softwinner.tv", "com.mediatek.wwtv.tvcenter", "com.mstar.tv.tvplayer.ui",
         "com.hisilicon.tvui", "com.amlogic.tvsource", "com.android.tv.settings.input",
@@ -82,7 +83,7 @@ object Inputs {
         return apps.filter { a ->
             a.packageName == chosen || a.packageName in knownSourceApps ||
                 keywords.any { k -> a.packageName.lowercase().contains(k) || a.label.lowercase().contains(k) }
-        }.sortedBy { it.packageName != chosen }
+        }.sortedBy { if (it.packageName == chosen) 0 else knownSourceApps.indexOf(it.packageName).let { i -> if (i < 0) 99 else i + 1 } }
     }
 
     /** Calls [onChange] when a cable is plugged into or pulled from an input. Returns a function that stops it. */

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.SettingsInputHdmi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.marcoh03.projectorlauncher.LauncherState
 import com.marcoh03.projectorlauncher.data.Apps
+import com.marcoh03.projectorlauncher.device.Projector
 import com.marcoh03.projectorlauncher.home.AppPickerDialog
 import com.marcoh03.projectorlauncher.ui.ListPadding
 import com.marcoh03.projectorlauncher.ui.ListRow
@@ -39,14 +41,22 @@ fun InputsScreen(state: LauncherState) {
     LaunchedEffect(Unit) { state.refreshInputs(); delay(50); runCatching { first.requestFocus() } }
     val sourceApps = Inputs.sourceApps(context, state.apps)
     val chosen = state.prefs.sourceApp
+    // The P1's own source apps may have no launcher entry, so they are listed even when absent from the apps.
+    val vendor = remember {
+        listOf(Projector.SOURCE to "Fuente HDMI / AV", Projector.LIVE_TV to "Ver la entrada")
+            .filter { (pkg, _) -> Projector.has(context, pkg) && sourceApps.none { it.packageName == pkg } }
+    }
+    val vendorSource = vendor.isNotEmpty() || sourceApps.any { it.packageName == Projector.SOURCE }
 
-    ScreenScaffold("Entradas HDMI", "Elige qué mostrar. Pulsa Atrás para volver aquí desde la entrada.") {
+    ScreenScaffold("Entradas HDMI", "Elige qué mostrar. Pulsa Atrás para volver aquí desde la entrada.", Icons.Default.SettingsInputHdmi, Palette.hdmi) {
         LazyColumn(contentPadding = ListPadding) {
             if (state.inputs.isEmpty()) {
                 item {
                     Notice(
                         "El sistema no muestra las entradas HDMI",
-                        "Este proyector cambia de fuente con su propia app. Elígela abajo (suele llamarse \"Fuente\", " +
+                        if (vendorSource) "El P1 cambia de fuente con su propia app (Fuente HDMI, abajo). También funciona el " +
+                            "botón de fuente (⇄ / SOURCE) del control remoto."
+                        else "Este proyector cambia de fuente con su propia app. Elígela abajo (suele llamarse \"Fuente\", " +
                             "\"Source\", \"Input\" o \"HDMI\") y la abriremos desde aquí. También suele funcionar el botón " +
                             "de fuente (⇄ / SOURCE) del control remoto.",
                     )
@@ -67,7 +77,7 @@ fun InputsScreen(state: LauncherState) {
                             },
                         ).joinToString(" · "),
                         icon = if (input.parentId != null) Icons.Default.Devices else Icons.Default.Cable,
-                        iconTint = if (input.connected) Palette.ok else Palette.textDim,
+                        status = if (input.connected) Palette.ok else Palette.textDim,
                         onClick = { Inputs.open(context, input) },
                         // Long press: let the projector's own TV app show it instead.
                         onLongClick = { Inputs.open(context, input, inLauncher = false) },
@@ -78,6 +88,13 @@ fun InputsScreen(state: LauncherState) {
             }
 
             item { SectionTitle("App de fuentes del proyector") }
+            items(vendor.size) { i ->
+                val (pkg, name) = vendor[i]
+                ListRow(
+                    name, onClick = { Projector.open(context, pkg, name) }, subtitle = "Del proyector · $pkg", icon = Icons.Default.LiveTv,
+                    modifier = if (i == 0 && state.inputs.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                )
+            }
             items(sourceApps.size) { i ->
                 val app = sourceApps[i]
                 ListRow(
@@ -85,7 +102,7 @@ fun InputsScreen(state: LauncherState) {
                     onClick = { Apps.launch(context, app.packageName) },
                     subtitle = if (app.packageName == chosen) "Elegida por ti · ${app.packageName}" else app.packageName,
                     icon = Icons.Default.LiveTv,
-                    modifier = if (i == 0 && state.inputs.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                    modifier = if (i == 0 && vendor.isEmpty() && state.inputs.isEmpty()) Modifier.focusRequester(first) else Modifier,
                 )
             }
             item {
@@ -94,7 +111,7 @@ fun InputsScreen(state: LauncherState) {
                     onClick = { picking = true },
                     subtitle = "Si la del fabricante no aparece arriba",
                     icon = Icons.Default.Edit,
-                    modifier = if (sourceApps.isEmpty() && state.inputs.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                    modifier = if (sourceApps.isEmpty() && vendor.isEmpty() && state.inputs.isEmpty()) Modifier.focusRequester(first) else Modifier,
                 )
             }
         }

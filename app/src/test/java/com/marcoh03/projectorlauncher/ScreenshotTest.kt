@@ -27,17 +27,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Renders the main screens at a projector's 1080p (960×540 dp) so the layout can be checked without a device. */
+/** Renders the main screens as the P1 projector shows them (1280×720 px at 160 dpi = 1280×720 dp), without a device. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
+@Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-mdpi")
 class ScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
     private fun state() = LauncherState(ApplicationProvider.getApplicationContext()).apply {
-        apps = listOf("Netflix", "YouTube", "Disney+", "Prime Video", "Spotify", "VLC", "Play Store", "Kodi").map {
-            AppInfo("com.example.${it.lowercase().filter(Char::isLetter)}", it, ComponentName("x", "y"), false)
-        }
+        apps = listOf(AppInfo("com.android.vending", "Play Store", ComponentName("x", "y"), false)) +
+            listOf("Netflix", "YouTube", "Disney+", "Prime Video", "Spotify", "VLC", "Kodi", "Plex", "Twitch").map {
+                AppInfo("com.example.${it.lowercase().filter(Char::isLetter)}", it, ComponentName("x", "y"), false)
+            }
         volumes = listOf(Volume("SanDisk USB", "/storage/1234-ABCD", true), Volume("Almacenamiento interno", "/storage/emulated/0", false))
         cinema = CinemaStatus("http://192.168.1.20:8484", true, "Marcos MacBook", listOf(
             ContinueItem("a", "My Hero Academia", "T1 E4 · Start Line", null, 600.0, 1400.0, false),

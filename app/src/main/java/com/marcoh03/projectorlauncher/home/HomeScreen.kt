@@ -1,9 +1,19 @@
 package com.marcoh03.projectorlauncher.home
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.provider.Settings
+import android.text.format.DateFormat
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,13 +31,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Input
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shop
-import androidx.compose.material.icons.filled.Theaters
+import androidx.compose.material.icons.filled.SettingsInputHdmi
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -41,176 +59,162 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.marcoh03.projectorlauncher.LauncherState
 import com.marcoh03.projectorlauncher.Screen
 import com.marcoh03.projectorlauncher.cinema.CinemaActivity
 import com.marcoh03.projectorlauncher.cinema.ContinueItem
-import com.marcoh03.projectorlauncher.cinema.Discovery
 import com.marcoh03.projectorlauncher.data.AppInfo
 import com.marcoh03.projectorlauncher.data.Apps
+import com.marcoh03.projectorlauncher.data.rememberAppImage
 import com.marcoh03.projectorlauncher.data.rememberRemoteImage
+import com.marcoh03.projectorlauncher.device.Projector
+import com.marcoh03.projectorlauncher.inputs.Inputs
+import com.marcoh03.projectorlauncher.mirroring.Mirroring
 import com.marcoh03.projectorlauncher.player.PlayerActivity
-import com.marcoh03.projectorlauncher.ui.ActionTile
-import com.marcoh03.projectorlauncher.ui.AppCard
-import com.marcoh03.projectorlauncher.ui.FocusCard
+import com.marcoh03.projectorlauncher.ui.AppArt
+import com.marcoh03.projectorlauncher.ui.GlyphArt
+import com.marcoh03.projectorlauncher.ui.LiftTile
 import com.marcoh03.projectorlauncher.ui.Palette
+import com.marcoh03.projectorlauncher.ui.ProgressLine
+import com.marcoh03.projectorlauncher.ui.SafeH
+import com.marcoh03.projectorlauncher.ui.SafeV
 import com.marcoh03.projectorlauncher.ui.SectionTitle
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val RowPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp)
+private const val COLUMNS = 6
+private val ShelfHeight = 330.dp
+private val TileGap = 25.dp
 
-/** Remembers which tile had the focus, so coming back puts you where you were. */
+/** The tile that had the focus, so coming back from an app or a screen puts you where you were. */
 private var lastFocus = "cinema"
 
+/** Something shown in the Top Shelf: reachable by pressing ▲ from the tile below. */
+private sealed interface ShelfItem {
+    data class Watch(val item: ContinueItem) : ShelfItem
+    data class Chip(val label: String, val icon: ImageVector, val status: Color? = null, val action: () -> Unit) : ShelfItem
+}
+
+private data class Shelf(
+    val title: String,
+    val subtitle: String,
+    val color: Color,
+    val items: List<ShelfItem> = emptyList(),
+    val hero: String? = null,
+)
+
+/**
+ * The home screen, in the spirit of Apple TV: a Top Shelf that shows what the selected tile offers
+ * (Continue Watching for Home Cinema, the inputs for HDMI…), then the built-in functions and the apps,
+ * as tiles that lift when selected.
+ */
 @Composable
 fun HomeScreen(state: LauncherState) {
     val context = LocalContext.current
     state.prefs.version // redraw when favourites change
+    var owner by remember { mutableStateOf(lastFocus) }
     var options by remember { mutableStateOf<AppInfo?>(null) }
+    val listState = rememberLazyListState()
     val requesters = remember { HashMap<String, FocusRequester>() }
     fun req(key: String) = requesters.getOrPut(key) { FocusRequester() }
+    fun focusOn(key: String) { owner = key; lastFocus = key }
 
-    LaunchedEffect(Unit) {
-        delay(50)
+    LaunchedEffect(state.homeTick) {
+        // The remote's Home button: back to the top, first tile.
+        if (state.homeTick > 0) { listState.scrollToItem(0); lastFocus = "cinema" }
+        delay(60)
         runCatching { req(lastFocus).requestFocus() }.onFailure { runCatching { req("cinema").requestFocus() } }
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF16233B), Palette.background, Palette.background)))) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-            item { TopBar(state) }
+    val apps = state.homeApps()
+    val shelf = shelfFor(context, state, owner, apps)
+    val glow by animateColorAsState(shelf.color, tween(500), label = "glow")
 
-            state.newDrive?.let { drive ->
-                item {
-                    Box(Modifier.padding(RowPadding)) {
-                        FocusCard(
-                            onClick = { state.newDrive = null; state.push(Screen.Files(drive.path)) },
-                            modifier = Modifier.fillMaxWidth().focusRequester(req("drive")),
-                            color = Palette.usb.copy(alpha = 0.35f), focusedColor = Palette.usb.copy(alpha = 0.6f), scale = 1.02f,
-                        ) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Usb, null, modifier = Modifier.size(28.dp))
-                                Spacer(Modifier.width(14.dp))
-                                Text("${drive.name} conectada — pulsa OK para ver sus archivos", fontSize = 17.sp)
-                            }
-                        }
+    Box(Modifier.fillMaxSize().background(Palette.background)) {
+        // Background: the hero picture of the shelf, or a soft glow in the colour of the selected tile.
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(glow.copy(alpha = 0.38f), Color.Transparent), center = Offset(220f, 120f), radius = 1100f)))
+        AnimatedContent(shelf.hero, transitionSpec = { fadeIn(tween(600)) togetherWith fadeOut(tween(600)) }, label = "hero") { url ->
+            if (url != null) HeroImage(url)
+        }
+
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp)) {
+            item { TopShelf(shelf, downTo = req(owner)) }
+
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = SafeH), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+                    Shortcut("cinema", "Home Cinema", Icons.Default.Movie, Palette.cinema, ::req, ::focusOn,
+                        onLongClick = { state.push(Screen.CinemaSetup) }) {
+                        val url = state.cinema.url
+                        if (url == null) state.push(Screen.CinemaSetup) else context.startActivity(CinemaActivity.intent(context, url))
+                    }
+                    Shortcut("hdmi", "HDMI", Icons.Default.SettingsInputHdmi, Palette.hdmi, ::req, ::focusOn) { state.push(Screen.Inputs) }
+                    Shortcut("usb", "USB", Icons.Default.Usb, Palette.usb, ::req, ::focusOn) {
+                        state.push(Screen.Files(state.volumes.filter { it.removable }.singleOrNull()?.path))
+                    }
+                    Shortcut("mirror", "Duplicar", Icons.Default.ScreenShare, Palette.mirror, ::req, ::focusOn) { state.push(Screen.Mirroring) }
+                    Shortcut("projector", "Proyector", Icons.Default.Palette, Palette.projector, ::req, ::focusOn,
+                        onLongClick = { state.push(Screen.Settings) }) { Projector.open(context, Projector.PICTURE, "Ajustes del proyector") }
+                    Shortcut("settings", "Ajustes", Icons.Default.Settings, Palette.settings, ::req, ::focusOn) { state.push(Screen.Settings) }
+                }
+            }
+
+            item { SectionTitle(if (state.prefs.favorites.isEmpty()) "Apps" else "Mis apps", Modifier.padding(start = SafeH, top = 26.dp)) }
+
+            val rows = apps.chunked(COLUMNS)
+            items(rows.size) { r ->
+                Row(Modifier.fillMaxWidth().padding(start = SafeH, end = SafeH, top = 6.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+                    for (app in rows[r]) {
+                        val key = "app:${app.packageName}"
+                        LiftTile(
+                            onClick = { Apps.launch(context, app.packageName) },
+                            onLongClick = { options = app },
+                            label = app.label,
+                            onFocus = { focusOn(key) },
+                            modifier = Modifier.focusRequester(req(key)).onPreviewKeyEvent { e ->
+                                // The remote's Menu button opens the app's options too.
+                                if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { options = app; true } else false
+                            },
+                        ) { AppArt(app) }
                     }
                 }
             }
 
             item {
-                LazyRow(contentPadding = RowPadding, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    item { CinemaTile(state, Modifier.focusRequester(req("cinema"))) { lastFocus = "cinema" } }
-                    item {
-                        val connected = state.inputs.filter { it.connected && it.parentId == null }
-                        ActionTile(
-                            "HDMI",
-                            when {
-                                state.inputs.isEmpty() -> "Elegir fuente"
-                                connected.size == 1 -> "${connected[0].label} activo"
-                                else -> "${state.inputs.count { it.parentId == null }} entradas"
-                            },
-                            Icons.Default.Cable, Palette.hdmi,
-                            onClick = { lastFocus = "hdmi"; state.push(Screen.Inputs) },
-                            modifier = Modifier.focusRequester(req("hdmi")),
-                        )
-                    }
-                    item {
-                        val usb = state.volumes.filter { it.removable }
-                        ActionTile(
-                            "USB",
-                            usb.firstOrNull()?.name ?: "Sin memoria USB",
-                            Icons.Default.Usb, Palette.usb,
-                            onClick = {
-                                lastFocus = "usb"
-                                state.push(Screen.Files(usb.singleOrNull()?.path))
-                            },
-                            modifier = Modifier.focusRequester(req("usb")),
-                        )
-                    }
-                    item {
-                        ActionTile(
-                            "Play Store", "Instalar apps", Icons.Default.Shop, Palette.store,
-                            onClick = { lastFocus = "store"; openStore(context) },
-                            modifier = Modifier.focusRequester(req("store")),
-                        )
-                    }
-                    item {
-                        ActionTile(
-                            "Duplicar", "Desde el iPhone", Icons.Default.ScreenShare, Palette.mirror,
-                            onClick = { lastFocus = "mirror"; state.push(Screen.Mirroring) },
-                            modifier = Modifier.focusRequester(req("mirror")),
-                        )
-                    }
-                    item {
-                        ActionTile(
-                            "Ajustes", "Wi-Fi, imagen…", Icons.Default.Settings, Palette.settings,
-                            onClick = { lastFocus = "settings"; state.push(Screen.Settings) },
-                            modifier = Modifier.focusRequester(req("settings")),
-                        )
-                    }
-                }
+                LiftTile(
+                    onClick = { state.push(Screen.AllApps) }, label = "Todas las apps",
+                    onFocus = { focusOn("allapps") }, modifier = Modifier.padding(start = SafeH, top = 6.dp).focusRequester(req("allapps")),
+                ) { GlyphArt(Icons.Default.Folder, Palette.settings, 40.dp) }
             }
-
-            val watching = state.cinema.continueWatching
-            if (state.cinema.online == true && watching.isNotEmpty()) {
-                item {
-                    Column(Modifier.padding(top = 8.dp)) {
-                        SectionTitle("Seguir viendo · Home Cinema", Modifier.padding(start = 48.dp))
-                        LazyRow(contentPadding = RowPadding, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(watching, key = { it.fileId }) { item ->
-                                ContinueCard(item) {
-                                    context.startActivity(PlayerActivity.cinema(context, state.cinema.url!!, item.fileId, item.position))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                val apps = state.homeApps()
-                val favorites = state.prefs.favorites
-                Column(Modifier.padding(top = 12.dp)) {
-                    SectionTitle(if (favorites.isEmpty()) "Apps" else "Mis apps", Modifier.padding(start = 48.dp))
-                    LazyRow(contentPadding = RowPadding, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(apps, key = { it.packageName }) { app ->
-                            AppCard(
-                                app,
-                                onClick = { Apps.launch(context, app.packageName) },
-                                onLongClick = { options = app },
-                                favorite = app.packageName in favorites,
-                            )
-                        }
-                        item {
-                            FocusCard(onClick = { lastFocus = "allapps"; state.push(Screen.AllApps) }, modifier = Modifier.width(160.dp).height(90.dp).focusRequester(req("allapps"))) {
-                                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(Icons.Default.Apps, null, modifier = Modifier.size(30.dp))
-                                    Text("Todas las apps", fontSize = 13.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             item {
                 Text(
-                    "Mantén pulsado OK sobre una app para añadirla a Inicio, moverla o desinstalarla.",
-                    fontSize = 12.sp, color = Palette.textDim, modifier = Modifier.padding(start = 48.dp, top = 16.dp),
+                    "Mantén pulsado OK, o pulsa Menú, sobre una app para fijarla, moverla o desinstalarla.",
+                    fontSize = 15.sp, color = Palette.textDim, modifier = Modifier.padding(start = SafeH, top = 22.dp),
                 )
             }
         }
@@ -220,83 +224,196 @@ fun HomeScreen(state: LauncherState) {
 }
 
 @Composable
-private fun CinemaTile(state: LauncherState, modifier: Modifier, onFocusSaved: () -> Unit) {
-    val context = LocalContext.current
-    val c = state.cinema
-    ActionTile(
-        "Home Cinema",
-        when {
-            c.url == null -> "Configurar"
-            c.online == true -> "Conectado · ${c.name}"
-            c.online == false -> "Servidor apagado"
-            else -> "Conectando…"
-        },
-        Icons.Default.Theaters, Palette.cinema,
-        onClick = {
-            onFocusSaved()
-            val url = c.url
-            if (url == null) state.push(Screen.CinemaSetup) else context.startActivity(CinemaActivity.intent(context, url))
-        },
-        onLongClick = { onFocusSaved(); state.push(Screen.CinemaSetup) },
-        modifier = modifier,
-        width = 150.dp,
-    )
+private fun Shortcut(
+    key: String, label: String, icon: ImageVector, color: Color,
+    req: (String) -> FocusRequester, focusOn: (String) -> Unit,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
+    LiftTile(
+        onClick = { lastFocus = key; onClick() }, onLongClick = onLongClick, label = label,
+        onFocus = { focusOn(key) }, modifier = Modifier.focusRequester(req(key)),
+    ) { GlyphArt(icon, color) }
 }
 
+/** The Top Shelf: the selected tile's title, a line about it, and what it offers. */
 @Composable
-private fun ContinueCard(item: ContinueItem, onClick: () -> Unit) {
-    val image = rememberRemoteImage(item.image, 400).value
-    Column(Modifier.width(196.dp)) {
-        FocusCard(onClick = onClick, modifier = Modifier.width(196.dp).height(110.dp)) {
-            Box(Modifier.fillMaxSize()) {
-                if (image != null) Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                if (item.duration > 0 && item.position > 0) {
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.3f)))
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((item.position / item.duration).toFloat().coerceIn(0f, 1f)).height(4.dp).background(Palette.cinema))
+private fun TopShelf(shelf: Shelf, downTo: FocusRequester) {
+    val context = LocalContext.current
+    Box(Modifier.fillMaxWidth().height(ShelfHeight).padding(start = SafeH, end = SafeH, top = SafeV, bottom = 30.dp)) {
+        Clock(Modifier.align(Alignment.TopEnd))
+        Column(Modifier.align(Alignment.BottomStart)) {
+            AnimatedContent(shelf.title to shelf.subtitle, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "shelf") { (title, subtitle) ->
+                Column {
+                    Text(title, fontSize = 40.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Text(subtitle, fontSize = 18.sp, color = Palette.text.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (shelf.items.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(end = 24.dp)) {
+                    items(shelf.items) { item ->
+                        val down = Modifier.focusProperties { this.down = downTo }
+                        when (item) {
+                            is ShelfItem.Watch -> WatchCard(item.item, down) {
+                                lastFocus = "cinema"
+                                val url = com.marcoh03.projectorlauncher.data.Prefs.get(context).cinemaUrl ?: return@WatchCard
+                                context.startActivity(PlayerActivity.cinema(context, url, item.item.fileId, item.item.position))
+                            }
+                            is ShelfItem.Chip -> Chip(item, down)
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text((if (item.upNext) "Siguiente · " else "") + (item.episode ?: "Película"), fontSize = 12.sp, color = Palette.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun TopBar(state: LauncherState) {
-    val context = LocalContext.current
-    val now by produceState(Date()) {
-        while (true) { value = Date(); delay(10_000) }
-    }
-    val network by produceState<Pair<Boolean, String>>(false to "", state.cinema) {
-        while (true) { value = networkLabel(context); delay(30_000) }
-    }
-    val es = Locale("es")
-    Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(SimpleDateFormat("HH:mm", es).format(now), fontSize = 36.sp, fontWeight = FontWeight.Light)
-            Text(SimpleDateFormat("EEEE, d 'de' MMMM", es).format(now).replaceFirstChar { it.titlecase(es) }, fontSize = 15.sp, color = Palette.textDim)
+private fun WatchCard(item: ContinueItem, modifier: Modifier, onClick: () -> Unit) {
+    val image = rememberRemoteImage(item.image, 360).value
+    LiftTile(onClick = onClick, modifier = modifier, width = 196.dp, height = 110.dp) {
+        if (image != null) Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+            Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text((if (item.upNext) "Siguiente · " else "") + (item.episode ?: "Película"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.duration > 0 && item.position > 0) {
+                Spacer(Modifier.height(6.dp))
+                ProgressLine((item.position / item.duration).toFloat(), Color.White, Modifier.fillMaxWidth())
+            }
         }
-        Icon(if (network.first) Icons.Default.Wifi else Icons.Default.WifiOff, null, tint = if (network.first) Palette.text else Palette.warn, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(network.second, fontSize = 14.sp, color = Palette.textDim)
     }
 }
 
-private fun networkLabel(context: Context): Pair<Boolean, String> {
-    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false to "Sin red"
-    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false to "Sin conexión"
-    val kind = when {
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Cable"
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-        else -> "Red"
+/** A rounded button in the Top Shelf; selected, it turns white. */
+@Composable
+private fun Chip(item: ShelfItem.Chip, modifier: Modifier) {
+    val shape = RoundedCornerShape(26.dp)
+    Surface(
+        onClick = item.action,
+        modifier = modifier.height(52.dp),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.14f), contentColor = Palette.text,
+            focusedContainerColor = Palette.focusBg, focusedContentColor = Palette.focusText,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.Black.copy(alpha = 0.6f), 14.dp)),
+        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), shape = shape)),
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(item.icon, null, tint = LocalContentColor.current, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(item.label, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            if (item.status != null) {
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(9.dp).background(item.status, RoundedCornerShape(5.dp)))
+            }
+        }
     }
-    val ip = Discovery.localNetwork(context)?.first?.hostAddress
-    return true to listOfNotNull(kind, ip).joinToString(" · ")
+}
+
+/** Full-width artwork behind the Top Shelf, fading into the background. */
+@Composable
+private fun HeroImage(url: String) {
+    val image = rememberRemoteImage(url, 1280).value ?: return
+    Box(Modifier.fillMaxWidth().height(470.dp)) {
+        Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Palette.background.copy(alpha = 0.92f), 0.55f to Palette.background.copy(alpha = 0.35f), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Palette.background)))
+    }
+}
+
+@Composable
+private fun Clock(modifier: Modifier) {
+    val context = LocalContext.current
+    val now by produceState(Date()) { while (true) { value = Date(); delay(10_000) } }
+    val online by produceState(true) { while (true) { value = isOnline(context); delay(30_000) } }
+    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null, tint = if (online) Palette.text.copy(alpha = 0.7f) else Palette.warn, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(SimpleDateFormat(pattern, Locale("es")).format(now), fontSize = 24.sp, fontWeight = FontWeight.Light)
+    }
+}
+
+private fun isOnline(context: Context): Boolean {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+}
+
+/** What the Top Shelf shows for the selected tile. */
+@Composable
+private fun shelfFor(context: Context, state: LauncherState, owner: String, apps: List<AppInfo>): Shelf {
+    fun open(intentAction: String) = { Apps.start(context, Intent(intentAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Unit }
+    return when (owner) {
+        "cinema" -> {
+            val c = state.cinema
+            val watching = if (c.online == true) c.continueWatching else emptyList()
+            Shelf(
+                "Home Cinema",
+                when {
+                    c.url == null -> "Pulsa OK para conectar con el servidor de tu portátil"
+                    c.online == true && watching.isNotEmpty() -> "Seguir viendo · ${c.name}"
+                    c.online == true -> "Conectado a ${c.name}"
+                    c.online == false -> "El servidor no responde: abre Home Cinema en el portátil"
+                    else -> "Conectando…"
+                },
+                Palette.cinema,
+                watching.map { ShelfItem.Watch(it) },
+                hero = watching.firstOrNull()?.image,
+            )
+        }
+        "hdmi" -> {
+            val inputs = state.inputs.filter { it.parentId == null }
+            val chips = inputs.map { i ->
+                ShelfItem.Chip(i.label, Icons.Default.SettingsInputHdmi, if (i.connected) Palette.ok else null) { Inputs.open(context, i) }
+            } + listOfNotNull(
+                if (Projector.has(context, Projector.SOURCE)) ShelfItem.Chip("Fuentes del proyector", Icons.Default.Input) { Projector.open(context, Projector.SOURCE, "Fuentes") } else null,
+            )
+            val live = inputs.count { it.connected && it.state != null }
+            Shelf("HDMI", when {
+                inputs.isEmpty() -> "Pulsa OK para elegir la fuente"
+                live > 0 -> "$live con señal · pulsa ▲ para ir directo"
+                else -> "Conecta un aparato al HDMI del proyector"
+            }, Palette.hdmi, chips)
+        }
+        "usb" -> {
+            val usb = state.volumes.filter { it.removable }
+            val chips = usb.map { v -> ShelfItem.Chip(v.name, Icons.Default.Usb) { state.push(Screen.Files(v.path)) } } +
+                Projector.FILE_MANAGERS.firstOrNull { Projector.has(context, it) }?.let { pkg ->
+                    listOf(ShelfItem.Chip("Gestor de archivos", Icons.Default.Folder) { Projector.open(context, pkg, "Gestor de archivos") })
+                }.orEmpty()
+            Shelf("USB", if (usb.isEmpty()) "Conecta una memoria USB para ver vídeos, música y fotos" else "Vídeos, música y fotos de tu memoria", Palette.usb, chips)
+        }
+        "mirror" -> {
+            val receivers = Mirroring.receivers(state.apps, state.prefs.mirroringApp).take(4)
+            Shelf("Duplicar pantalla", "Ver en el proyector la pantalla del iPhone o de un Android", Palette.mirror,
+                receivers.map { a -> ShelfItem.Chip(a.label, Icons.Default.ScreenShare) { Apps.launch(context, a.packageName) } })
+        }
+        "projector" -> Shelf("Proyector", "Imagen, trapecio y enfoque", Palette.projector, listOf(
+            ShelfItem.Chip("Imagen", Icons.Default.Palette) { Projector.open(context, Projector.PICTURE, "Ajustes de imagen") },
+            ShelfItem.Chip("Trapecio", Icons.Default.Crop) { Projector.open(context, Projector.KEYSTONE, "Trapecio") },
+            ShelfItem.Chip("Enfoque", Icons.Default.CenterFocusStrong) { Projector.open(context, Projector.AUTOFOCUS, "Enfoque") },
+        ))
+        "settings" -> Shelf("Ajustes", "Red, Bluetooth, fecha y el launcher", Palette.settings, listOf(
+            ShelfItem.Chip("Wi-Fi", Icons.Default.Wifi, action = open(Settings.ACTION_WIFI_SETTINGS)),
+            ShelfItem.Chip("Bluetooth", Icons.Default.Bluetooth, action = open(Settings.ACTION_BLUETOOTH_SETTINGS)),
+            ShelfItem.Chip("Fecha y hora", Icons.Default.Schedule, action = open(Settings.ACTION_DATE_SETTINGS)),
+            ShelfItem.Chip("Información", Icons.Default.Info) { state.push(Screen.DeviceInfo) },
+        ))
+        "allapps" -> Shelf("Todas las apps", "${state.apps.size} apps instaladas", Palette.settings)
+        else -> {
+            val app = apps.firstOrNull { "app:${it.packageName}" == owner } ?: state.apps.firstOrNull { "app:${it.packageName}" == owner }
+            val color = app?.let { rememberAppImage(it).value?.color } ?: Palette.settings
+            Shelf(app?.label ?: "", if (app?.packageName == Apps.PLAY_STORE) "Instalar apps (desde Cuba puede necesitar VPN)" else "Pulsa OK para abrir", color)
+        }
+    }
 }
 
 fun openStore(context: Context) {
     val pkg = (listOf(Apps.PLAY_STORE) + Apps.OTHER_STORES).firstOrNull { Apps.isInstalled(context, it) && Apps.launchIntent(context, it) != null }
     if (pkg != null) Apps.launch(context, pkg)
-    else Toast.makeText(context, "Este proyector no tiene Play Store ni otra tienda de apps instalada.", Toast.LENGTH_LONG).show()
+    else Toast.makeText(context, "No hay ninguna tienda de apps instalada", Toast.LENGTH_LONG).show()
 }
