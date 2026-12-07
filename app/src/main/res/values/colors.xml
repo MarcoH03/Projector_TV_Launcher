@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#FF0E1116</color>
+    <color name="accent">#FF4F9DFF</color>
+    <color name="banner_start">#FF1B2A4A</color>
+    <color name="banner_end">#FF0E1116</color>
+</resources>

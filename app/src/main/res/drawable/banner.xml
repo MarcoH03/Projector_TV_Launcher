@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320x180 banner shown by Android TV's own home screen -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <gradient android:angle="0" android:endColor="@color/banner_end" android:startColor="@color/banner_start" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_logo" android:gravity="center" android:width="96dp" android:height="96dp" />
+</layer-list>
