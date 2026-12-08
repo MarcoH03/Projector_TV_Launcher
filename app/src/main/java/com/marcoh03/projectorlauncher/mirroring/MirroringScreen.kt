@@ -104,7 +104,7 @@ fun MirroringScreen(state: LauncherState) {
                     ListRow(
                         "Instalar AirScreen (gratis)", { Apps.openStorePage(context, Mirroring.AIRSCREEN) },
                         if (receivers.isEmpty() && vendor.isEmpty()) Modifier.focusRequester(first) else Modifier,
-                        subtitle = "Receptor AirPlay para Android TV. Si la Play Store no descarga, instálalo por adb (README)",
+                        subtitle = "Receptor AirPlay. Si la Play Store no descarga, ver README",
                         icon = Icons.Default.Download,
                     )
                 }

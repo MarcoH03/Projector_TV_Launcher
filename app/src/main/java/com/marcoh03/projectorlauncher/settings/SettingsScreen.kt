@@ -91,7 +91,7 @@ fun SettingsScreen(state: LauncherState) {
             item {
                 ListRow("Elegir la app de ajustes del proyector…", { picking = true },
                     if (projectorApps.isEmpty() && vendor.isEmpty()) Modifier.focusRequester(first) else Modifier,
-                    subtitle = p.projectorSettingsApp ?: "La que abre el botón de ajustes del mando y el atajo Proyector", icon = Icons.Default.Edit)
+                    subtitle = p.projectorSettingsApp ?: "La que abre el botón de ajustes del mando y el acceso Imagen de Inicio", icon = Icons.Default.Edit)
             }
             if (Apps.canStart(context, Intent(Settings.ACTION_SETTINGS))) item { Spacer(Modifier.height(16.dp)); SectionTitle("Sistema") }
             item { SystemSetting(context, "Wi-Fi", Settings.ACTION_WIFI_SETTINGS, Icons.Default.Wifi) }
@@ -110,7 +110,7 @@ fun SettingsScreen(state: LauncherState) {
             item { Spacer(Modifier.height(16.dp)); SectionTitle("Launcher") }
             item {
                 ListRow("Home Cinema", { state.push(Screen.CinemaSetup) },
-                    subtitle = p.cinemaUrl ?: "Sin configurar", icon = Icons.Default.Theaters)
+                    subtitle = p.cinemaUrl ?: "Sin configurar", icon = Icons.Default.Theaters, chevron = true)
             }
             item {
                 ListRow("Mostrar HDMI", { p.hdmiInLauncher = !p.hdmiInLauncher },
@@ -134,7 +134,7 @@ fun SettingsScreen(state: LauncherState) {
             }
             item {
                 ListRow("Información del proyector", { state.push(Screen.DeviceInfo) },
-                    subtitle = "Modelo, Android, formatos de vídeo y audio compatibles", icon = Icons.Default.Info)
+                    subtitle = "Modelo, Android, formatos de vídeo y audio compatibles", icon = Icons.Default.Info, chevron = true)
             }
         }
     }
@@ -158,5 +158,5 @@ private fun onOff(v: Boolean) = if (v) "Sí" else "No"
 private fun SystemSetting(context: Context, title: String, action: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (!Apps.canStart(context, intent)) return
-    ListRow(title, { Apps.start(context, intent) }, icon = icon)
+    ListRow(title, { Apps.start(context, intent) }, icon = icon, chevron = true)
 }

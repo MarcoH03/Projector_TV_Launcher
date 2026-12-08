@@ -96,24 +96,25 @@ import com.marcoh03.projectorlauncher.inputs.Inputs
 import com.marcoh03.projectorlauncher.mirroring.Mirroring
 import com.marcoh03.projectorlauncher.player.PlayerActivity
 import com.marcoh03.projectorlauncher.ui.AppArt
+import com.marcoh03.projectorlauncher.ui.CardShape
+import com.marcoh03.projectorlauncher.ui.FolderArt
 import com.marcoh03.projectorlauncher.ui.GlyphArt
 import com.marcoh03.projectorlauncher.ui.LiftTile
 import com.marcoh03.projectorlauncher.ui.Palette
 import com.marcoh03.projectorlauncher.ui.ProgressLine
 import com.marcoh03.projectorlauncher.ui.SafeH
 import com.marcoh03.projectorlauncher.ui.SafeV
-import com.marcoh03.projectorlauncher.ui.SectionTitle
+import com.marcoh03.projectorlauncher.ui.TileGap
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val COLUMNS = 6
+private const val COLUMNS = 5
 private val ShelfHeight = 330.dp
-private val TileGap = 25.dp
 
 /** The tile that had the focus, so coming back from an app or a screen puts you where you were. */
-private var lastFocus = "cinema"
+internal var lastFocus = "cinema"
 
 /** Something shown in the Top Shelf: reachable by pressing ▲ from the tile below. */
 private sealed interface ShelfItem {
@@ -178,18 +179,22 @@ fun HomeScreen(state: LauncherState) {
                         state.push(Screen.Files(state.volumes.filter { it.removable }.singleOrNull()?.path))
                     }
                     Shortcut("mirror", "Duplicar", Icons.Default.ScreenShare, Palette.mirror, ::req, ::focusOn) { state.push(Screen.Mirroring) }
-                    Shortcut("projector", "Proyector", Icons.Default.Palette, Palette.projector, ::req, ::focusOn,
-                        onLongClick = { state.push(Screen.Settings) }) { Projector.open(context, Projector.PICTURE, "Ajustes del proyector") }
                     Shortcut("settings", "Ajustes", Icons.Default.Settings, Palette.settings, ::req, ::focusOn) { state.push(Screen.Settings) }
                 }
             }
 
-            item { SectionTitle(if (state.prefs.favorites.isEmpty()) "Apps" else "Mis apps", Modifier.padding(start = SafeH, top = 26.dp)) }
-
-            val rows = apps.chunked(COLUMNS)
+            // The apps, then the "all apps" folder in the last place, like a folder on Apple TV.
+            val rows = (apps.map<AppInfo, AppInfo?> { it } + null).chunked(COLUMNS)
             items(rows.size) { r ->
-                Row(Modifier.fillMaxWidth().padding(start = SafeH, end = SafeH, top = 6.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+                Row(Modifier.fillMaxWidth().padding(start = SafeH, end = SafeH, top = if (r == 0) 30.dp else 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                     for (app in rows[r]) {
+                        if (app == null) {
+                            LiftTile(
+                                onClick = { lastFocus = "allapps"; state.push(Screen.AllApps) }, label = "Todas las apps",
+                                onFocus = { focusOn("allapps") }, modifier = Modifier.focusRequester(req("allapps")),
+                            ) { FolderArt(state.apps) }
+                            continue
+                        }
                         val key = "app:${app.packageName}"
                         LiftTile(
                             onClick = { Apps.launch(context, app.packageName) },
@@ -205,18 +210,6 @@ fun HomeScreen(state: LauncherState) {
                 }
             }
 
-            item {
-                LiftTile(
-                    onClick = { state.push(Screen.AllApps) }, label = "Todas las apps",
-                    onFocus = { focusOn("allapps") }, modifier = Modifier.padding(start = SafeH, top = 6.dp).focusRequester(req("allapps")),
-                ) { GlyphArt(Icons.Default.Folder, Palette.settings, 40.dp) }
-            }
-            item {
-                Text(
-                    "Mantén pulsado OK, o pulsa Menú, sobre una app para fijarla, moverla o desinstalarla.",
-                    fontSize = 15.sp, color = Palette.textDim, modifier = Modifier.padding(start = SafeH, top = 22.dp),
-                )
-            }
         }
     }
 
@@ -239,11 +232,11 @@ private fun Shortcut(
 @Composable
 private fun TopShelf(shelf: Shelf, downTo: FocusRequester) {
     val context = LocalContext.current
-    Box(Modifier.fillMaxWidth().height(ShelfHeight).padding(start = SafeH, end = SafeH, top = SafeV, bottom = 30.dp)) {
-        Clock(Modifier.align(Alignment.TopEnd))
+    Box(Modifier.fillMaxWidth().height(ShelfHeight).padding(top = SafeV, bottom = 36.dp)) {
+        Clock(Modifier.align(Alignment.TopEnd).padding(end = SafeH))
         Column(Modifier.align(Alignment.BottomStart)) {
             AnimatedContent(shelf.title to shelf.subtitle, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "shelf") { (title, subtitle) ->
-                Column {
+                Column(Modifier.padding(start = SafeH, end = SafeH)) {
                     Text(title, fontSize = 40.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     Text(subtitle, fontSize = 18.sp, color = Palette.text.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -251,7 +244,8 @@ private fun TopShelf(shelf: Shelf, downTo: FocusRequester) {
             }
             if (shelf.items.isNotEmpty()) {
                 Spacer(Modifier.height(18.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(end = 24.dp)) {
+                // Runs to the edge of the screen, so it is clear that there is more to the right.
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(26.dp), contentPadding = PaddingValues(start = SafeH, end = SafeH)) {
                     items(shelf.items) { item ->
                         val down = Modifier.focusProperties { this.down = downTo }
                         when (item) {
@@ -260,7 +254,7 @@ private fun TopShelf(shelf: Shelf, downTo: FocusRequester) {
                                 val url = com.marcoh03.projectorlauncher.data.Prefs.get(context).cinemaUrl ?: return@WatchCard
                                 context.startActivity(PlayerActivity.cinema(context, url, item.item.fileId, item.item.position))
                             }
-                            is ShelfItem.Chip -> Chip(item, down)
+                            is ShelfItem.Chip -> ShelfCard(item, down)
                         }
                     }
                 }
@@ -272,7 +266,7 @@ private fun TopShelf(shelf: Shelf, downTo: FocusRequester) {
 @Composable
 private fun WatchCard(item: ContinueItem, modifier: Modifier, onClick: () -> Unit) {
     val image = rememberRemoteImage(item.image, 360).value
-    LiftTile(onClick = onClick, modifier = modifier, width = 196.dp, height = 110.dp) {
+    LiftTile(onClick = onClick, modifier = modifier, width = 220.dp, height = 124.dp, dim = false) {
         if (image != null) Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
@@ -286,30 +280,28 @@ private fun WatchCard(item: ContinueItem, modifier: Modifier, onClick: () -> Uni
     }
 }
 
-/** A rounded button in the Top Shelf; selected, it turns white. */
+/** A quick action in the Top Shelf, like a tile of Apple TV's Control Center: selected, it turns white. */
 @Composable
-private fun Chip(item: ShelfItem.Chip, modifier: Modifier) {
-    val shape = RoundedCornerShape(26.dp)
+private fun ShelfCard(item: ShelfItem.Chip, modifier: Modifier) {
     Surface(
         onClick = item.action,
-        modifier = modifier.height(52.dp),
-        shape = ClickableSurfaceDefaults.shape(shape),
+        modifier = modifier.size(width = 168.dp, height = 96.dp),
+        shape = ClickableSurfaceDefaults.shape(CardShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.14f), contentColor = Palette.text,
+            containerColor = Color.White.copy(alpha = 0.13f), contentColor = Palette.text,
             focusedContainerColor = Palette.focusBg, focusedContentColor = Palette.focusText,
+            pressedContainerColor = Palette.focusBg, pressedContentColor = Palette.focusText,
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.Black.copy(alpha = 0.6f), 14.dp)),
-        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), shape = shape)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.14f),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.Black.copy(alpha = 0.85f), 26.dp)),
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(item.icon, null, tint = LocalContentColor.current, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(item.label, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-            if (item.status != null) {
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(9.dp).background(item.status, RoundedCornerShape(5.dp)))
+        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(item.icon, null, tint = LocalContentColor.current, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.weight(1f))
+                if (item.status != null) Box(Modifier.size(10.dp).background(item.status, RoundedCornerShape(5.dp)))
             }
+            Text(item.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 18.sp, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -392,22 +384,20 @@ private fun shelfFor(context: Context, state: LauncherState, owner: String, apps
             Shelf("Duplicar pantalla", "Ver en el proyector la pantalla del iPhone o de un Android", Palette.mirror,
                 receivers.map { a -> ShelfItem.Chip(a.label, Icons.Default.ScreenShare) { Apps.launch(context, a.packageName) } })
         }
-        "projector" -> Shelf("Proyector", "Imagen, trapecio y enfoque", Palette.projector, listOf(
+        "settings" -> Shelf("Ajustes", "Imagen del proyector, red y el launcher · pulsa ▲ para los accesos rápidos", Palette.settings, listOf(
             ShelfItem.Chip("Imagen", Icons.Default.Palette) { Projector.open(context, Projector.PICTURE, "Ajustes de imagen") },
             ShelfItem.Chip("Trapecio", Icons.Default.Crop) { Projector.open(context, Projector.KEYSTONE, "Trapecio") },
             ShelfItem.Chip("Enfoque", Icons.Default.CenterFocusStrong) { Projector.open(context, Projector.AUTOFOCUS, "Enfoque") },
-        ))
-        "settings" -> Shelf("Ajustes", "Red, Bluetooth, fecha y el launcher", Palette.settings, listOf(
             ShelfItem.Chip("Wi-Fi", Icons.Default.Wifi, action = open(Settings.ACTION_WIFI_SETTINGS)),
             ShelfItem.Chip("Bluetooth", Icons.Default.Bluetooth, action = open(Settings.ACTION_BLUETOOTH_SETTINGS)),
             ShelfItem.Chip("Fecha y hora", Icons.Default.Schedule, action = open(Settings.ACTION_DATE_SETTINGS)),
             ShelfItem.Chip("Información", Icons.Default.Info) { state.push(Screen.DeviceInfo) },
         ))
-        "allapps" -> Shelf("Todas las apps", "${state.apps.size} apps instaladas", Palette.settings)
+        "allapps" -> Shelf("Todas las apps", "${state.apps.size} apps instaladas · mantén pulsado OK sobre una app para añadirla aquí", Palette.settings)
         else -> {
             val app = apps.firstOrNull { "app:${it.packageName}" == owner } ?: state.apps.firstOrNull { "app:${it.packageName}" == owner }
             val color = app?.let { rememberAppImage(it).value?.color } ?: Palette.settings
-            Shelf(app?.label ?: "", if (app?.packageName == Apps.PLAY_STORE) "Instalar apps (desde Cuba puede necesitar VPN)" else "Pulsa OK para abrir", color)
+            Shelf(app?.label ?: "", if (app?.packageName == Apps.PLAY_STORE) "Instalar apps (desde Cuba puede necesitar VPN)" else "OK para abrir · mantén pulsado para fijar, mover o desinstalar", color)
         }
     }
 }

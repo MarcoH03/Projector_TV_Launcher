@@ -115,6 +115,7 @@ fun FilesScreen(state: LauncherState, path: String?) {
                         if (i == 0) Modifier.focusRequester(first) else Modifier,
                         subtitle = v.path,
                         icon = if (v.removable) Icons.Default.Usb else Icons.Default.PhoneAndroid,
+                        chevron = true,
                         status = if (v.removable) Palette.usb else null,
                     )
                 }
@@ -157,6 +158,7 @@ fun FilesScreen(state: LauncherState, path: String?) {
                             else -> FileTypes.size(f.length())
                         },
                         icon = icon(kind),
+                        chevron = kind == FileKind.FOLDER,
                         leading = if (kind == FileKind.IMAGE) ({ Thumb(f) }) else null,
                         onClick = { open(context, state, list, f) },
                         modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,

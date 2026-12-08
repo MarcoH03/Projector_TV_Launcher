@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -59,7 +61,7 @@ import com.marcoh03.projectorlauncher.ui.SafeV
 import com.marcoh03.projectorlauncher.ui.TileW
 import kotlinx.coroutines.delay
 
-/** Every installed app, in the same 6-column grid as the home screen (Play Store first). */
+/** Every installed app, in the same 5-column grid as the home screen (Play Store first). */
 @Composable
 fun AllAppsScreen(state: LauncherState) {
     val context = LocalContext.current
@@ -68,18 +70,23 @@ fun AllAppsScreen(state: LauncherState) {
     val first = remember { FocusRequester() }
     LaunchedEffect(state.apps.isNotEmpty()) { delay(50); runCatching { first.requestFocus() } }
     val favorites = state.prefs.favorites
-    Column(Modifier.fillMaxSize().background(Palette.background).padding(top = SafeV)) {
-        Text("Apps", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = SafeH))
+    Column(
+        Modifier.fillMaxSize().background(Palette.background)
+            .background(Brush.verticalGradient(listOf(Palette.settings.copy(alpha = 0.28f), Color.Transparent), endY = 520f))
+            .padding(top = SafeV),
+    ) {
+        // Like an open folder on Apple TV: its name centred at the top, the apps below.
+        Text("Todas las apps", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         Text(
             "${state.apps.size} apps · mantén pulsado OK o pulsa Menú para más opciones",
-            fontSize = 16.sp, color = Palette.textDim, modifier = Modifier.padding(start = SafeH, top = 4.dp),
+            fontSize = 16.sp, color = Palette.textDim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
         LazyVerticalGrid(
             columns = GridCells.FixedSize(TileW),
             // Room above and below for the 12 % lift of a selected tile.
-            contentPadding = PaddingValues(start = SafeH, end = SafeH, top = 26.dp, bottom = 48.dp),
+            contentPadding = PaddingValues(start = SafeH, end = SafeH, top = 34.dp, bottom = 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(26.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(state.apps, key = { _, app -> app.packageName }) { i, app ->

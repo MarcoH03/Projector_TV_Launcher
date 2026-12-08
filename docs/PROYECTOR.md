@@ -72,9 +72,9 @@ abre su primera pantalla exportada, y si no puede, muestra un aviso.
 
 | Función en el launcher | App del P1 |
 |---|---|
-| Proyector → Imagen y proyección (y botón ⚙ del mando) | `com.yhk.setting` |
-| Proyector → Trapecio | `com.softwinner.tcorrection` (guarda sus valores en `persist.display.keystone_*`) |
-| Proyector → Enfoque (y botón de enfoque del mando) | `com.yhk.autofocus` (puede ser solo un servicio) |
+| Imagen (estante de Ajustes en Inicio, pantalla Ajustes y botón ⚙ del mando) | `com.yhk.setting` |
+| Trapecio (ídem) | `com.softwinner.tcorrection` (guarda sus valores en `persist.display.keystone_*`) |
+| Enfoque (ídem, y botón de enfoque del mando) | `com.yhk.autofocus` (puede ser solo un servicio) |
 | HDMI → Fuente HDMI / AV (y botón SOURCE) | `com.softwinner.awsource`, visor `com.softwinner.awlivetv` |
 | Duplicar → TvCast / Miracast | `com.zeasn.tv.cast`, `com.softwinner.miracastReceiver` |
 | USB → Gestor de archivos del proyector | `com.softwinner.TvdFileManager` / `com.aumi.TvdFileManager` |

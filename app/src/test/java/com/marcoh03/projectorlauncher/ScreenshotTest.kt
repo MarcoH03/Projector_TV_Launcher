@@ -14,6 +14,7 @@ import com.marcoh03.projectorlauncher.cinema.ContinueItem
 import com.marcoh03.projectorlauncher.data.AppInfo
 import com.marcoh03.projectorlauncher.home.AllAppsScreen
 import com.marcoh03.projectorlauncher.home.HomeScreen
+import com.marcoh03.projectorlauncher.home.lastFocus
 import com.marcoh03.projectorlauncher.inputs.InputsScreen
 import com.marcoh03.projectorlauncher.mirroring.MirroringScreen
 import com.marcoh03.projectorlauncher.settings.SettingsScreen
@@ -48,12 +49,16 @@ class ScreenshotTest {
     }
 
     private fun shot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        // The selected tile sways forever, so the clock is driven by hand instead of waiting for idle.
+        compose.mainClock.autoAdvance = false
         compose.setContent { LauncherTheme { Box(Modifier.fillMaxSize().background(Palette.background)) { content() } } }
-        compose.mainClock.advanceTimeBy(500)
+        compose.mainClock.advanceTimeBy(1400)
         compose.onRoot().captureRoboImage("../docs/screenshots/$name.png")
     }
 
-    @Test fun home() { val s = state(); shot("home") { HomeScreen(s) } }
+    @Test fun home() { lastFocus = "cinema"; val s = state(); shot("home") { HomeScreen(s) } }
+    @Test fun homeSettings() { lastFocus = "settings"; val s = state(); shot("home-settings") { HomeScreen(s) } }
+    @Test fun homeApp() { lastFocus = "app:com.example.netflix"; val s = state(); shot("home-app") { HomeScreen(s) } }
     @Test fun allApps() { val s = state(); shot("all-apps") { AllAppsScreen(s) } }
     @Test fun inputs() { val s = state(); shot("inputs") { InputsScreen(s) } }
     @Test fun mirroring() { val s = state(); shot("mirroring") { MirroringScreen(s) } }

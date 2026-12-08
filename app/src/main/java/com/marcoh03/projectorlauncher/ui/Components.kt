@@ -1,6 +1,23 @@
 package com.marcoh03.projectorlauncher.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +45,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,7 +72,7 @@ import androidx.tv.material3.Text
 import com.marcoh03.projectorlauncher.data.AppInfo
 import com.marcoh03.projectorlauncher.data.rememberAppImage
 
-val TileShape = RoundedCornerShape(14.dp)
+val TileShape = RoundedCornerShape(12.dp)
 val CardShape = RoundedCornerShape(16.dp)
 val RowShape = RoundedCornerShape(12.dp)
 
@@ -64,13 +80,16 @@ val RowShape = RoundedCornerShape(12.dp)
 val SafeH = 48.dp
 val SafeV = 27.dp
 
-/** The 5:3 size of a home-screen tile (6 per row on the 1280×720 canvas). */
-val TileW = 176.dp
-val TileH = 106.dp
+/** The 5:3 size of a home-screen tile: 5 per row on the 1280×720 canvas, as on Apple TV. */
+val TileW = 210.dp
+val TileH = 126.dp
+val TileGap = 33.dp
 
 /**
- * A tile that lifts towards you when selected, like on Apple TV: it grows, casts a soft shadow,
- * catches a little light, and its name under it brightens.
+ * A tile that lifts towards you when selected, like on Apple TV. Because a projected picture has
+ * little contrast, the selection is made unmistakable in several ways at once:
+ * the tile grows 16 %, its neighbours dim, light catches its edge, it sways gently
+ * (the tvOS parallax, without a touch surface) and only its name is shown under it.
  */
 @Composable
 fun LiftTile(
@@ -81,49 +100,77 @@ fun LiftTile(
     width: Dp = TileW,
     height: Dp = TileH,
     onFocus: (() -> Unit)? = null,
+    /** Darken it while another tile is selected (off for Top Shelf content, which stays bright). */
+    dim: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(focused) { if (focused) onFocus?.invoke() }
-    val labelAlpha by animateFloatAsState(if (focused) 1f else 0.55f, label = "label")
+    // Read inside graphics layers and draw blocks only, so animating does not recompose the tile.
+    val lift = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 200 else 260), label = "lift")
+    val sway = if (focused) {
+        rememberInfiniteTransition(label = "sway")
+            .animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(5600, easing = LinearEasing)), label = "phase")
+    } else null
     Column(modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interaction,
-            modifier = Modifier.width(width).height(height).semantics { if (label != null) contentDescription = label },
+            modifier = Modifier.width(width).height(height)
+                .graphicsLayer {
+                    val p = sway?.value ?: 0f
+                    rotationY = sin(p) * 2.5f * lift.value
+                    rotationX = cos(p) * 1.8f * lift.value
+                    cameraDistance = 14f * density
+                }
+                .semantics { if (label != null) contentDescription = label },
             shape = ClickableSurfaceDefaults.shape(TileShape),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = Palette.surface, focusedContainerColor = Palette.surface, pressedContainerColor = Palette.surface,
                 contentColor = Color.White, focusedContentColor = Color.White,
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.12f, pressedScale = 1.06f),
-            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.Black.copy(alpha = 0.75f), 22.dp)),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.16f, pressedScale = 1.08f),
+            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.Black.copy(alpha = 0.9f), 30.dp)),
             border = ClickableSurfaceDefaults.border(),
         ) {
             Box(Modifier.fillMaxSize()) {
                 content()
-                // The light that runs across a selected icon on Apple TV, without the motion.
-                val glare by animateFloatAsState(if (focused) 1f else 0f, label = "glare")
                 Box(
-                    Modifier.fillMaxSize().alpha(glare)
-                        .background(Brush.linearGradient(0f to Color.White.copy(alpha = 0.22f), 0.45f to Color.Transparent)),
+                    Modifier.fillMaxSize().drawBehind {
+                        val a = lift.value
+                        // Not selected: darker, so the selected tile stands out on a washed-out projection.
+                        if (dim && a < 1f) drawRect(Color.Black.copy(alpha = 0.45f * (1f - a)))
+                        if (a > 0f) {
+                            val p = sway?.value ?: 0f
+                            // The specular highlight of Apple TV icons, drifting with the sway.
+                            val c = Offset(size.width * (0.5f + 0.3f * sin(p)), size.height * (0.1f + 0.15f * cos(p)))
+                            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.30f * a), Color.Transparent), c, size.width * 0.75f))
+                            // Light on the edge, strongest at the top.
+                            val stroke = 2.dp.toPx()
+                            drawRoundRect(
+                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f * a), Color.White.copy(alpha = 0.35f * a))),
+                                topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke),
+                                cornerRadius = CornerRadius(12.dp.toPx() - stroke / 2), style = Stroke(stroke),
+                            )
+                        }
+                    },
                 )
             }
         }
         if (label != null) {
-            Spacer(Modifier.height(14.dp))
+            // Only the selected tile shows its name, as on Apple TV; the space is kept so nothing jumps.
+            Spacer(Modifier.height(20.dp))
             Text(
-                label, fontSize = 17.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
+                label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                modifier = Modifier.alpha(labelAlpha),
+                modifier = Modifier.graphicsLayer { alpha = lift.value },
             )
         }
     }
 }
 
-/** A built-in function's icon: a coloured gradient with a white symbol, in the style of tvOS app icons. */
 @Composable
 fun GlyphArt(icon: ImageVector, color: Color, iconSize: Dp = 46.dp) {
     Box(
@@ -138,12 +185,12 @@ fun GlyphArt(icon: ImageVector, color: Color, iconSize: Dp = 46.dp) {
 
 /** An app's tile: its TV banner, or its icon on a background made from the icon's own colour. */
 @Composable
-fun AppArt(app: AppInfo) {
+fun AppArt(app: AppInfo, small: Boolean = false) {
     val image = rememberAppImage(app).value
     when {
         // Still loading, or no icon at all: the app's initial, like an empty tvOS tile.
         image == null -> Box(Modifier.fillMaxSize().background(Palette.surface), contentAlignment = Alignment.Center) {
-            Text(app.label.take(1).uppercase(), fontSize = 40.sp, fontWeight = FontWeight.Light, color = Palette.text.copy(alpha = 0.7f))
+            Text(app.label.take(1).uppercase(), fontSize = if (small) 18.sp else 40.sp, fontWeight = FontWeight.Light, color = Palette.text.copy(alpha = 0.7f))
         }
         image.banner -> Image(image.bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else -> Box(
@@ -152,7 +199,23 @@ fun AppArt(app: AppInfo) {
             ),
             contentAlignment = Alignment.Center,
         ) {
-            Image(image.bitmap, contentDescription = null, modifier = Modifier.size(58.dp))
+            Image(image.bitmap, contentDescription = null, modifier = Modifier.size(if (small) 26.dp else 64.dp))
+        }
+    }
+}
+
+/** An Apple TV folder: a frosted tile with the first apps inside it, small. */
+@Composable
+fun FolderArt(apps: List<AppInfo>) {
+    Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.16f)).padding(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            apps.take(6).chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { app ->
+                        Box(Modifier.size(width = 55.dp, height = 45.dp).clip(RoundedCornerShape(6.dp))) { AppArt(app, small = true) }
+                    }
+                }
+            }
         }
     }
 }
@@ -160,14 +223,14 @@ fun AppArt(app: AppInfo) {
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.textDim,
-        letterSpacing = 1.2.sp, modifier = modifier.padding(top = 8.dp, bottom = 8.dp, start = 4.dp),
+        text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Palette.textDim,
+        modifier = modifier.padding(top = 10.dp, bottom = 6.dp, start = 22.dp),
     )
 }
 
 /**
- * Every screen but the home screen, laid out like Apple TV's Settings:
- * a large symbol and the title on the left, the list on the right.
+ * Every screen but the home screen, laid out like Apple TV's Settings: the title centred at the top,
+ * a large picture on the left half and the list on the right half.
  */
 @Composable
 fun ScreenScaffold(
@@ -179,32 +242,43 @@ fun ScreenScaffold(
 ) {
     Box(
         Modifier.fillMaxSize().background(Palette.background)
-            .background(Brush.radialGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent), radius = 900f, center = androidx.compose.ui.geometry.Offset(260f, 330f))),
+            .background(Brush.radialGradient(listOf(color.copy(alpha = 0.26f), Color.Transparent), radius = 950f, center = Offset(300f, 380f))),
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = SafeH, vertical = SafeV)) {
-            Column(
-                Modifier.width(400.dp).fillMaxHeight().padding(end = 40.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                if (icon != null) {
-                    Box(Modifier.size(width = 220.dp, height = 132.dp).clip(TileShape)) {
-                        GlyphArt(icon, color, iconSize = 64.dp)
+        Column(Modifier.fillMaxSize().padding(horizontal = SafeH, vertical = SafeV)) {
+            Text(
+                title, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp),
+            )
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.width(470.dp).fillMaxHeight().padding(end = 50.dp, bottom = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (icon != null) {
+                        Box(
+                            Modifier.size(width = 300.dp, height = 180.dp)
+                                .shadow(30.dp, TileShape, ambientColor = Color.Black, spotColor = Color.Black)
+                                .clip(TileShape),
+                        ) {
+                            GlyphArt(icon, color, iconSize = 84.dp)
+                        }
                     }
-                    Spacer(Modifier.height(28.dp))
+                    if (subtitle != null) {
+                        Spacer(Modifier.height(26.dp))
+                        Text(subtitle, fontSize = 17.sp, color = Palette.textDim, textAlign = TextAlign.Center, lineHeight = 24.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                Text(title, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                if (subtitle != null) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(subtitle, fontSize = 17.sp, color = Palette.textDim, textAlign = TextAlign.Center, lineHeight = 24.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                }
+                Column(Modifier.weight(1f).fillMaxHeight(), content = content)
             }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(top = 20.dp), content = content)
         }
     }
 }
 
-/** A row of a list. Selected, it turns white with dark text, as in Apple TV's Settings. */
+/**
+ * A row of an Apple TV list: plain text on the background; selected, it becomes a white card that
+ * comes forward. [chevron] marks rows that lead to another screen.
+ */
 @Composable
 fun ListRow(
     title: String,
@@ -217,31 +291,41 @@ fun ListRow(
     trailing: String? = null,
     onLongClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    chevron: Boolean = false,
 ) {
     val lead: (@Composable BoxScope.() -> Unit)? = when {
         leading != null -> { { leading() } }
         icon != null -> { { Icon(icon, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(26.dp)) } }
         else -> null
     }
+    val trail: (@Composable () -> Unit)? = if (trailing == null && !chevron) null else { {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (trailing != null) Text(trailing, fontSize = 18.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
+            if (chevron) Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                tint = LocalContentColor.current.copy(alpha = 0.5f), modifier = Modifier.size(26.dp),
+            )
+        }
+    } }
     ListItem(
         selected = false,
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 1.dp),
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (status != null) {
                     Box(Modifier.size(10.dp).background(status, RoundedCornerShape(5.dp)))
                     Spacer(Modifier.width(10.dp))
                 }
-                Text(title, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
-        supportingContent = subtitle?.let { { Text(it, fontSize = 15.sp, color = LocalContentColor.current.copy(alpha = 0.65f), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+        supportingContent = subtitle?.let { { Text(it, fontSize = 15.sp, color = LocalContentColor.current.copy(alpha = 0.62f), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         leadingContent = lead,
-        trailingContent = trailing?.let { { Text(it, fontSize = 17.sp, color = LocalContentColor.current.copy(alpha = 0.65f)) } },
+        trailingContent = trail,
         colors = ListItemDefaults.colors(
-            containerColor = Palette.surface.copy(alpha = 0.06f),
+            containerColor = Color.Transparent,
             contentColor = Palette.text,
             focusedContainerColor = Palette.focusBg,
             focusedContentColor = Palette.focusText,
@@ -249,8 +333,8 @@ fun ListRow(
             pressedContentColor = Palette.focusText,
         ),
         shape = ListItemDefaults.shape(RowShape),
-        scale = ListItemDefaults.scale(focusedScale = 1.03f),
-        glow = ListItemDefaults.glow(focusedGlow = Glow(Color.Black.copy(alpha = 0.6f), 14.dp)),
+        scale = ListItemDefaults.scale(focusedScale = 1.05f),
+        glow = ListItemDefaults.glow(focusedGlow = Glow(Color.Black.copy(alpha = 0.8f), 20.dp)),
     )
 }
 

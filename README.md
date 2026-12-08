@@ -14,8 +14,9 @@ Android 11 Go, 1280×720)**. Funciona también en otros Android TV.
 - **Estante superior (Top Shelf)**: como en Apple TV, al seleccionar un icono la parte de arriba muestra su
   contenido: *Seguir viendo* de Home Cinema, accesos a Imagen / Trapecio / Enfoque del proyector, Wi-Fi,
   Bluetooth…, o el fondo de la app seleccionada.
-- **Proyector**: abre las apps del fabricante del P1 (imagen `com.yhk.setting`, trapecio
-  `com.softwinner.tcorrection`, enfoque `com.yhk.autofocus`), también con los botones del mando.
+- **Proyector**: Imagen, Trapecio y Enfoque están en el estante de *Ajustes* (▲ desde el icono de Ajustes)
+  y en la pantalla de Ajustes; abren las apps del fabricante del P1 (`com.yhk.setting`,
+  `com.softwinner.tcorrection`, `com.yhk.autofocus`), también con los botones del mando.
 - **HDMI**: lista las entradas del proyector (con su estado: con señal / sin cable) y las muestra a pantalla
   completa; **Atrás** vuelve al launcher. Con HDMI-CEC el mando también controla el aparato conectado.
   Si el proyector no publica sus entradas, abre su app de fuentes (`com.softwinner.awsource` en el P1).
@@ -26,14 +27,21 @@ Android 11 Go, 1280×720)**. Funciona también en otros Android TV.
 - **Play Store**: la primera de las apps (si no descarga desde Cuba, ver [PROYECTOR.md §6](docs/PROYECTOR.md)).
 - **Duplicar pantalla**: AirScreen (AirPlay para el iPhone), TvCast y Miracast del P1, con instrucciones
   para conectar el iPhone, Android o Windows.
-- **Apps**: todas las apps instaladas (sin las de fábrica y test); mantener OK o pulsar Menú para añadir a
-  Inicio, ordenar, ver información o desinstalar.
+- **Apps**: debajo de los accesos, en filas de 5, y al final la carpeta *Todas las apps* (sin las de fábrica y
+  test); mantener OK o pulsar Menú para añadir a Inicio, ordenar, ver información o desinstalar.
 - **Ajustes**: Wi-Fi, Bluetooth, pantalla, sonido…, la app de trapecio/enfoque del fabricante, y
   **Información del proyector** (modelo, chip, Android, formatos de vídeo y audio que decodifica).
 
-Todo en español, con letra Inter (parecida a la San Francisco de Apple), iconos que se elevan al
-seleccionarlos y listas que se vuelven blancas, como en tvOS. Diseñado para 1280×720 dp con márgenes
-seguros de 48/27 dp.
+Todo en español, con letra Inter (parecida a la San Francisco de Apple) y el aspecto de tvOS: 5 iconos por
+fila, estante superior, carpetas, listas que se vuelven blancas y ajustes a dos columnas.
+Como la imagen proyectada tiene poco contraste, **lo seleccionado se distingue de varias formas a la vez**:
+crece un 16 %, los demás iconos se oscurecen, su borde se ilumina, se balancea suavemente (el efecto
+"parallax" de Apple TV) y solo él muestra su nombre debajo. Diseñado para 1280×720 dp con márgenes seguros
+de 48/27 dp.
+
+| Seleccionado: Ajustes | Seleccionada: una app |
+|---|---|
+| ![Ajustes seleccionado](docs/screenshots/home-settings.png) | ![App seleccionada](docs/screenshots/home-app.png) |
 
 | | |
 |---|---|
