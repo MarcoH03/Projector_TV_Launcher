@@ -27,6 +27,9 @@ Android 11 Go, 1280×720)**. Funciona también en otros Android TV.
 - **Play Store**: la primera de las apps (si no descarga desde Cuba, ver [PROYECTOR.md §6](docs/PROYECTOR.md)).
 - **Duplicar pantalla**: AirScreen (AirPlay para el iPhone), TvCast y Miracast del P1, con instrucciones
   para conectar el iPhone, Android o Windows.
+- **Estado del proyector**: vigila la temperatura, la memoria y el almacenamiento, y avisa en pantalla
+  (encima de la película) antes de que provoquen un apagado. Si el proyector se reinicia solo, al volver
+  dice la causa más probable. Ver [PROYECTOR.md §10](docs/PROYECTOR.md).
 - **Apps**: debajo de los accesos, en filas de 5, y al final la carpeta *Todas las apps* (sin las de fábrica y
   test); mantener OK o pulsar Menú para añadir a Inicio, ordenar, ver información o desinstalar.
 - **Ajustes**: Wi-Fi, Bluetooth, pantalla, sonido…, la app de trapecio/enfoque del fabricante, y
@@ -47,7 +50,7 @@ de 48/27 dp.
 |---|---|
 | ![Apps](docs/screenshots/all-apps.png) | ![HDMI](docs/screenshots/inputs.png) |
 | ![Duplicar](docs/screenshots/mirroring.png) | ![Ajustes](docs/screenshots/settings.png) |
-| ![Home Cinema](docs/screenshots/cinema-setup.png) | |
+| ![Home Cinema](docs/screenshots/cinema-setup.png) | ![Estado del proyector](docs/screenshots/health.png) |
 
 ## Instalar
 
@@ -79,6 +82,7 @@ player/          reproductor (USB y Home Cinema), formatos que decodifica el pro
 cinema/          API de Home Cinema, búsqueda del servidor en la red, web con puntero y puente JS
 mirroring/       receptores AirPlay / Miracast
 settings/        ajustes e información del proyector
+health/          vigilancia de temperatura y memoria, avisos, causa de los reinicios
 ```
 
 La letra Inter (subconjunto latino) se distribuye con la licencia SIL OFL: `third_party/Inter-OFL.txt`.

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.SettingsInputHdmi
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Wifi
@@ -388,6 +389,7 @@ private fun shelfFor(context: Context, state: LauncherState, owner: String, apps
             ShelfItem.Chip("Imagen", Icons.Default.Palette) { Projector.open(context, Projector.PICTURE, "Ajustes de imagen") },
             ShelfItem.Chip("Trapecio", Icons.Default.Crop) { Projector.open(context, Projector.KEYSTONE, "Trapecio") },
             ShelfItem.Chip("Enfoque", Icons.Default.CenterFocusStrong) { Projector.open(context, Projector.AUTOFOCUS, "Enfoque") },
+            ShelfItem.Chip("Estado", Icons.Default.Thermostat) { state.push(Screen.Health) },
             ShelfItem.Chip("Wi-Fi", Icons.Default.Wifi, action = open(Settings.ACTION_WIFI_SETTINGS)),
             ShelfItem.Chip("Bluetooth", Icons.Default.Bluetooth, action = open(Settings.ACTION_BLUETOOTH_SETTINGS)),
             ShelfItem.Chip("Fecha y hora", Icons.Default.Schedule, action = open(Settings.ACTION_DATE_SETTINGS)),

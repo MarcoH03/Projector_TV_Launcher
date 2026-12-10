@@ -50,6 +50,10 @@ fun DeviceInfoScreen() {
         "Arquitectura" to Build.SUPPORTED_ABIS.joinToString(", "),
         "Memoria" to "$ram MB RAM · ${am.memoryClass} MB por app" + if (am.isLowRamDevice) " · Android Go (poca RAM)" else "",
         "Pantalla" to "${metrics.widthPixels}×${metrics.heightPixels} px · ${metrics.densityDpi} dpi · ${config.screenWidthDp}×${config.screenHeightDp} dp",
+        "Sensores (para enfoque y trapecio automáticos)" to remember {
+            context.getSystemService(android.hardware.SensorManager::class.java)?.getSensorList(android.hardware.Sensor.TYPE_ALL)
+                ?.joinToString(", ") { it.name }?.ifEmpty { null } ?: "Ninguno visible para las apps"
+        },
         "Android TV (leanback)" to yes(pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)),
         "Entradas de TV del sistema" to yes(pm.hasSystemFeature(PackageManager.FEATURE_LIVE_TV)) + " · ${Inputs.list(context).size} entradas",
         "Play Store" to yes(Apps.isInstalled(context, Apps.PLAY_STORE)),

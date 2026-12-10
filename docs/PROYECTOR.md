@@ -144,3 +144,81 @@ No las pude verificar sin el aparato; dime qué sale y lo ajusto:
 | Que el botón Inicio abre este launcher | pulsar Inicio tras el §3 | — |
 
 Muchos datos los muestra el propio launcher en **Ajustes → Información del proyector**.
+
+## 10. Reinicios, temperatura y memoria
+
+El launcher vigila el proyector en segundo plano mientras está encendido, también cuando estás en otra
+app o viendo una película en el navegador. Cada 30 segundos (cada 10 s si algo va mal) lee:
+
+| Qué | De dónde | Aviso en pantalla cuando… |
+|---|---|---|
+| Temperatura del chip | sensores del kernel (`/sys/class/thermal`) y su temperatura de apagado | faltan ≤ 12 °C para el apagado (≤ 5 °C: peligro), o sube rápido cerca del límite |
+| Estado térmico de Android y límite de velocidad del procesador | `PowerManager`, `cpufreq` | Android declara calor severo, o el procesador se frena por debajo del 70 % estando caliente |
+| Memoria libre | `ActivityManager` y `/proc/meminfo` | quedan < 200 MB o Android ya está cerrando apps (< 120 MB: peligro). También señala una **fuga**: la memoria baja más de 350 MB en media hora |
+| Almacenamiento interno | `StatFs` | quedan < 500 MB (< 200 MB: peligro) |
+
+El aviso sale **arriba a la derecha, encima de la película**, sin quitarle el mando, y se va solo. Si el
+problema sigue, se repite cada 15 minutos (cada 5 si es peligro), o enseguida si empeora.
+Las lecturas se guardan en un archivo que sobrevive al reinicio. Al volver a arrancar, si el apagado
+anterior **no** fue normal, el launcher dice la causa más probable:
+- con las lecturas de los 10 minutos anteriores (temperatura máxima, memoria mínima, app en pantalla,
+  cuánto llevaba encendido);
+- con los registros de fallos de Android, si tiene permiso (calor, *kernel panic*, bloqueo del sistema,
+  falta de memoria, fallo del decodificador de vídeo).
+
+Todo está en **Ajustes → Estado del proyector** (también en el estante de Ajustes en Inicio: *Estado*),
+con los últimos reinicios y un botón para probar el aviso.
+
+**Permisos (una sola vez, desde el Mac).** Este firmware no tiene las pantallas para darlos:
+
+```sh
+cd ~/Downloads/adb-old/platform-tools
+./adb shell appops set com.marcoh03.projectorlauncher SYSTEM_ALERT_WINDOW allow        # aviso encima de la película
+./adb shell pm grant com.marcoh03.projectorlauncher android.permission.READ_LOGS       # causa exacta de los reinicios
+./adb shell appops set com.marcoh03.projectorlauncher GET_USAGE_STATS allow            # qué app estaba en pantalla
+```
+
+Sin el primero, el aviso es el mensaje pequeño de Android (*toast*). Sin los otros dos, la causa se deduce
+solo de las lecturas.
+
+**Lo que no se puede prever.** Un corte o bajón de corriente y un fallo del firmware (por ejemplo del
+decodificador de vídeo) ocurren sin aviso. En esos casos el launcher dice después que no había calor ni
+falta de memoria, lo que apunta a la alimentación o al firmware. Tampoco puede leer la velocidad del
+ventilador: si la temperatura sube mucho, revisa que las rejillas no estén tapadas ni con polvo.
+
+**Para investigar los reinicios mientras ves Dune:**
+1. Da los tres permisos de arriba e instala esta versión.
+2. Antes de la película, abre *Estado del proyector*. Si la temperatura sale "—", este firmware no deja
+   leer los sensores; dímelo y miramos otra fuente.
+3. Si se reinicia, al volver a encenderse verás el aviso "El proyector se reinició solo" con la causa. Los
+   detalles están en *Estado del proyector → Reinicios inesperados*.
+4. Además, justo después del reinicio, desde el Mac (guárdalo y pásamelo):
+   ```sh
+   ./adb shell getprop sys.boot.reason
+   ./adb shell dumpsys dropbox --print SYSTEM_LAST_KMSG > kmsg.txt
+   ./adb shell dumpsys dropbox > dropbox.txt
+   ./adb shell ls /sys/class/thermal/
+   ```
+
+## 11. Enfoque y trapecio automáticos
+
+El launcher **no** enfoca ni corrige el trapecio por sí mismo: moverlo depende del motor de la lente y de
+los sensores del proyector, y eso solo lo controlan las apps del fabricante con permisos de sistema. Lo que
+hace el launcher es abrirlas desde *Ajustes → Proyector*, desde los accesos *Enfoque* y *Trapecio* del
+estante de Ajustes en Inicio, y con el botón de enfoque del mando:
+
+- **Enfoque**: `com.yhk.autofocus`. Si el P1 tiene enfoque automático (motor + sensor de distancia), es esa
+  app o servicio la que lo hace. Muchos proyectores lo lanzan solos al encenderse o al moverlos.
+- **Trapecio**: `com.softwinner.tcorrection`. El trapecio *automático* de estos proyectores suele usar el
+  sensor de inclinación (acelerómetro), y solo corrige el ángulo vertical. *Ajustes → Información del
+  proyector → Sensores* dice si el P1 tiene ese sensor.
+
+Si el fabricante permite lanzar el enfoque o el trapecio automático con una orden (un servicio o un aviso
+interno), puedo conectarlo al botón *Enfoque* del launcher para que no haga falta abrir su pantalla. Para
+saberlo necesito la salida de:
+
+```sh
+./adb shell dumpsys package com.yhk.autofocus > autofocus.txt
+./adb shell dumpsys package com.softwinner.tcorrection > keystone.txt
+./adb shell dumpsys sensorservice | head -40 > sensores.txt
+```

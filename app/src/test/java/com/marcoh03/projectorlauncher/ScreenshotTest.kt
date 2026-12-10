@@ -12,6 +12,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.marcoh03.projectorlauncher.cinema.CinemaSetupScreen
 import com.marcoh03.projectorlauncher.cinema.ContinueItem
 import com.marcoh03.projectorlauncher.data.AppInfo
+import com.marcoh03.projectorlauncher.health.HealthScreen
+import com.marcoh03.projectorlauncher.health.Sample
 import com.marcoh03.projectorlauncher.home.AllAppsScreen
 import com.marcoh03.projectorlauncher.home.HomeScreen
 import com.marcoh03.projectorlauncher.home.lastFocus
@@ -63,5 +65,14 @@ class ScreenshotTest {
     @Test fun inputs() { val s = state(); shot("inputs") { InputsScreen(s) } }
     @Test fun mirroring() { val s = state(); shot("mirroring") { MirroringScreen(s) } }
     @Test fun settings() { val s = state(); shot("settings") { SettingsScreen(s) } }
+    @Test fun health() {
+        val s = state()
+        // A long film: the projector warming up towards its limit.
+        val readings = (0..80).map { m ->
+            Sample(m * 60_000L, (40 + m) * 60_000L, "b", tempC = 62f + m * 0.38f, tripC = 105f, zone = "cpu_thermal",
+                cpuCapPct = if (m > 70) 75 else 100, availMb = 820 - m * 3, totalMb = 1930, swapFreeMb = 610, dataFreeMb = 5200)
+        }
+        shot("health") { HealthScreen(s, readings) }
+    }
     @Test fun cinemaSetup() { val s = state(); shot("cinema-setup") { CinemaSetupScreen(s) } }
 }

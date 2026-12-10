@@ -54,6 +54,11 @@ class Prefs private constructor(context: Context) {
         get() = sp.getString("projectorSettingsApp", null)
         set(v) { sp.edit { putString("projectorSettingsApp", v) }; changed() }
 
+    /** Watch temperature and memory in the background and warn on screen (health/HealthService). */
+    var healthMonitor: Boolean
+        get() = sp.getBoolean("healthMonitor", true)
+        set(v) { sp.edit { putBoolean("healthMonitor", v) }; changed() }
+
     /** The app that receives AirPlay / Miracast. */
     var mirroringApp: String?
         get() = sp.getString("mirroringApp", null)

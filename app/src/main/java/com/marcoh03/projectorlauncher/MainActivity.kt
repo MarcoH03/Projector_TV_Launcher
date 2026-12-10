@@ -20,6 +20,8 @@ import androidx.lifecycle.lifecycleScope
 import com.marcoh03.projectorlauncher.cinema.CinemaSetupScreen
 import com.marcoh03.projectorlauncher.data.Images
 import com.marcoh03.projectorlauncher.files.FilesScreen
+import com.marcoh03.projectorlauncher.health.HealthScreen
+import com.marcoh03.projectorlauncher.health.HealthService
 import com.marcoh03.projectorlauncher.files.ImageScreen
 import com.marcoh03.projectorlauncher.home.AllAppsScreen
 import com.marcoh03.projectorlauncher.home.HomeScreen
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { state.refreshApps(); state.refreshVolumes() }
+        HealthService.start(this)
     }
 
     override fun onResume() {
@@ -167,5 +170,6 @@ private fun ScreenContent(state: LauncherState, s: Screen) {
         Screen.Settings -> SettingsScreen(state)
         Screen.DeviceInfo -> DeviceInfoScreen()
         Screen.CinemaSetup -> CinemaSetupScreen(state)
+        Screen.Health -> HealthScreen(state)
     }
 }

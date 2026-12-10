@@ -19,6 +19,24 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Installing APKs from a USB drive -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Watching temperature and memory (health/HealthService) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional, granted once with adb (docs/PROYECTOR.md §10): notices over the film, the system's
+         crash records (cause of a restart) and which app was on screen -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission
+        android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Android 15+ name for reading the crash records (Android 11 only needs READ_LOGS) -->
+    <uses-permission
+        android:name="android.permission.READ_DROPBOX_DATA"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- The projector's own apps (P1 / Allwinner H716M), opened by package name even without a launcher entry -->
     <queries>
@@ -121,6 +139,23 @@
             android:exported="false"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.Launcher.Fullscreen" />
+
+        <service
+            android:name=".health.HealthService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watches the projector's temperature and memory and warns on screen before it shuts down" />
+        </service>
+
+        <receiver
+            android:name=".health.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

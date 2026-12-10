@@ -29,6 +29,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object DeviceInfo : Screen
     data object CinemaSetup : Screen
+    data object Health : Screen
 }
 
 data class CinemaStatus(

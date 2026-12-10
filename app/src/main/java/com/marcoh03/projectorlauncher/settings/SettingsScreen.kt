@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsInputHdmi
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
@@ -78,19 +79,23 @@ fun SettingsScreen(state: LauncherState) {
     ScreenScaffold("Ajustes", "Projector Launcher ${BuildConfig.VERSION_NAME}", Icons.Default.Settings, Palette.settings) {
         LazyColumn(contentPadding = ListPadding) {
             item { SectionTitle("Proyector") }
+            item {
+                ListRow("Estado del proyector", { state.push(Screen.Health) }, Modifier.focusRequester(first),
+                    subtitle = "Temperatura, memoria y causa de los reinicios", icon = Icons.Default.Thermostat, chevron = true)
+            }
             items(vendor.size) { i ->
                 val (pkg, name, about) = vendor[i]
-                ListRow(name, { Projector.open(context, pkg, name) }, if (i == 0) Modifier.focusRequester(first) else Modifier,
+                ListRow(name, { Projector.open(context, pkg, name) }, Modifier,
                     subtitle = about, icon = vendorIcon(pkg))
             }
             items(projectorApps.size) { i ->
                 val app = projectorApps[i]
-                ListRow(app.label, { Apps.launch(context, app.packageName) }, if (i == 0 && vendor.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                ListRow(app.label, { Apps.launch(context, app.packageName) }, Modifier,
                     subtitle = "Trapecio, enfoque e imagen", icon = Icons.Default.Tune)
             }
             item {
                 ListRow("Elegir la app de ajustes del proyector…", { picking = true },
-                    if (projectorApps.isEmpty() && vendor.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                    Modifier,
                     subtitle = p.projectorSettingsApp ?: "La que abre el botón de ajustes del mando y el acceso Imagen de Inicio", icon = Icons.Default.Edit)
             }
             if (Apps.canStart(context, Intent(Settings.ACTION_SETTINGS))) item { Spacer(Modifier.height(16.dp)); SectionTitle("Sistema") }
